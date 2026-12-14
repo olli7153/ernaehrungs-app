@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f8b35">
+<title>Ernährungsplan & Rezeptbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ernährung">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+/* App-Brücke: ersetzt google.script.run, damit die Seite auch außerhalb von Google Apps Script
+   (als installierte App) mit derselben Google-Tabelle synchronisiert. */
+(function(){
+  const KEY='app_backend_v1';
+  function cfg(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
+  // Einrichtung per Link: ...#setup=<WebApp-URL>|<Code>
+  const m=location.hash.match(/^#setup=([^|]+)\|(.+)$/);
+  if(m){localStorage.setItem(KEY,JSON.stringify({url:decodeURIComponent(m[1]),token:decodeURIComponent(m[2])}));history.replaceState(null,'',location.pathname+location.search);}
+  window.appBackendSetup=function(){
+    const c=cfg()||{};
+    const url=prompt('Web-App-URL deines Google Apps Scripts (endet auf /exec):',c.url||'');if(url===null)return;
+    const token=prompt('Zugangscode (APP_TOKEN aus dem Script):',c.token||'');if(token===null)return;
+    localStorage.setItem(KEY,JSON.stringify({url:url.trim(),token:token.trim()}));location.reload();
+  };
+  const c=cfg();
+  if(window.google&&window.google.script)return; // läuft weiterhin direkt in Apps Script
+  if(!c||!c.url)return; // noch nicht eingerichtet -> nur lokal
+  function call(name,args,ok,fail){
+    fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:c.token,fn:name,args:args})})
+      .then(r=>r.json()).then(r=>{if(r&&r.ok){ok&&ok(r.result)}else{fail&&fail(new Error((r&&r.error)||'Unbekannter Fehler'))}})
+      .catch(e=>fail&&fail(new Error(navigator.onLine?('Server nicht erreichbar: '+e.message):'Offline – wird später synchronisiert')));
+  }
+  function runner(ok,fail){
+    return new Proxy({},{get(_,p){
+      if(p==='withSuccessHandler')return f=>runner(f,fail);
+      if(p==='withFailureHandler')return f=>runner(ok,f);
+      if(p==='withUserObject')return ()=>runner(ok,fail);
+      return (...args)=>call(String(p),args,ok,fail);
+    }});
+  }
+  window.google={script:{get run(){return runner(null,null)}}};
+})();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}
+</script>
+
+<style>
+:root{--green:#548d38;--green2:#eaf3e4;--ink:#263126;--muted:#657164;--line:#dfe7da;--paper:#fff;--bg:#f4f7f1;--gold:#f3e5b5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(120deg,#477d2f,#80ad45);color:white;padding:34px 20px 28px}
+.wrap{max-width:1100px;margin:auto;padding:0 18px}
+header h1{font-size:clamp(1.8rem,4vw,2.8rem);line-height:1.1;margin:0 0 9px}
+header p{margin:0;opacity:.95;max-width:700px}
+nav{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 2px 8px #2030200c}
+.navinner{display:flex;gap:8px;overflow-x:auto;padding:10px 18px;max-width:1100px;margin:auto}
+nav a{white-space:nowrap;text-decoration:none;color:#35532b;padding:8px 12px;border-radius:22px;font-weight:650;font-size:.92rem}
+nav a:hover,nav a:focus{background:var(--green2)}
+main{padding:24px 0 60px}.section{margin:0 0 30px;scroll-margin-top:76px}
+h2{font-size:1.55rem;margin:0 0 14px}h3{margin:0 0 8px;font-size:1.12rem}
+.lead{color:var(--muted);margin-top:-7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:17px;box-shadow:0 3px 12px #26312608}
+.card p{margin:7px 0}.tag{display:inline-block;background:var(--green2);color:#355c2a;border-radius:20px;padding:3px 9px;font-size:.78rem;font-weight:700;margin:0 5px 6px 0}
+.tag.gold{background:#fff5d9;color:#735a12}.tag.blue{background:#e9f1fa;color:#315d80}
+.day{border-left:5px solid var(--green)}.day.turbo{border-color:#d5a12c}.day.free{border-color:#8d76b4}
+.meal{padding:11px 0;border-top:1px solid var(--line)}.meal:first-of-type{border-top:0}
+ul,ol{padding-left:21px;margin:7px 0}.muted{color:var(--muted)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 16px}
+input[type=search]{flex:1;min-width:210px;border:1px solid var(--line);border-radius:10px;padding:11px 13px;font:inherit;background:white}
+button{border:0;border-radius:10px;padding:10px 14px;background:var(--green);color:white;font:inherit;font-weight:700;cursor:pointer}
+button.secondary{background:#e9efe5;color:#35532b}button:hover{filter:brightness(.96)}
+details{border-top:1px solid var(--line);padding-top:9px;margin-top:9px}summary{cursor:pointer;font-weight:700;color:#3e6c2d}
+.recipe{display:flex;flex-direction:column;gap:4px}.recipe .meta{font-size:.84rem;color:var(--muted)}
+.checklist label{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.checklist input{margin-top:5px;accent-color:var(--green)}
+.note{background:#fff8e5;border:1px solid #f0e3bd;border-radius:14px;padding:14px 16px}
+table{border-collapse:collapse;width:100%;background:white;border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--green2);color:#35532b}
+footer{padding:24px 18px;text-align:center;color:var(--muted);font-size:.9rem}
+@media(max-width:600px){header{padding:27px 16px}main{padding-top:18px}.card{padding:14px}th,td{padding:9px;font-size:.92rem}}
+@media print{nav,.toolbar,button{display:none!important}body{background:white}.card{break-inside:avoid;box-shadow:none}.section{break-inside:avoid}header{background:white;color:#222;padding:10px 0}details{display:block}details>*{display:block}}
+.person-chooser{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:10px 0}.person-choice{display:block;text-align:left;border:1px solid #cbd5c3;background:#fff;border-radius:15px;padding:14px;cursor:pointer;font:inherit;box-shadow:0 2px 8px #0000000a}.person-choice.active{background:#edf6e9;border:2px solid #43834b;box-shadow:0 3px 12px #43834b22}.person-choice .pc-name{display:block;font-weight:800;font-size:1.05rem;margin-bottom:7px}.person-choice .pc-meta{display:block;color:#60705b;font-size:.84rem;line-height:1.5}.person-choice .pc-selected{display:inline-block;margin-top:8px;font-size:.75rem;font-weight:700;color:#47763b}.compare-person-tile{display:flex;align-items:flex-start;gap:10px;border:1px solid #cbd5c3;border-radius:14px;padding:12px;background:#fff;min-width:190px}.compare-person-tile:has(input:checked){background:#edf6e9;border-color:#78a66b}.compare-person-tile strong{display:block}.compare-person-tile small{display:block;color:#60705b;margin-top:4px}.person-created-summary{margin-top:14px;padding:16px;border:1px solid #b9d8b8;border-radius:14px;background:#f1f8ef}.person-created-summary h4{margin:0 0 8px}.family-compare-table{width:100%;border-collapse:collapse;min-width:620px}.family-compare-table th,.family-compare-table td{padding:9px 10px;border-bottom:1px solid #e3e8df;text-align:left;white-space:nowrap}.family-compare-table th{background:#f1f5ee}.compare-check{display:flex;align-items:flex-start;gap:9px;padding:12px;background:#fff;border:1px solid #cbd5c3;border-radius:14px;min-width:190px}.compare-check:has(input:checked){background:#edf6e9;border-color:#78a66b}.compare-check strong{display:block}.compare-check small{display:block;color:#60705b;margin-top:4px}
+.recipe-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.recipe-actions button{font-size:.88rem;padding:8px 12px}.recipe-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.recipe-form .wide{grid-column:1/-1}.recipe-form label{display:block;font-weight:600;margin-bottom:5px}.recipe-form input,.recipe-form textarea{width:100%;padding:10px;border:1px solid #cbd5c3;border-radius:9px;font:inherit}.recipe-form textarea{min-height:90px;resize:vertical}.recipe-dialog{border:0;border-radius:16px;padding:22px;max-width:720px;width:calc(100% - 28px);box-shadow:0 16px 55px #0003}.recipe-dialog::backdrop{background:#14201488}.recipe-dialog h3{margin-top:0}.recipe-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}@media(max-width:600px){.recipe-form{grid-template-columns:1fr}.recipe-form .wide{grid-column:auto}}
+
+.person-tab{display:inline-flex!important;align-items:center;justify-content:space-between;gap:8px;min-width:120px;max-width:100%;padding:9px 13px!important;border:1px solid #cbd5c3!important;border-radius:11px!important;background:#fff!important;color:#263326!important;font-weight:600!important;white-space:normal!important}
+.person-tab .person-tab-name{display:inline-block!important;visibility:visible!important;opacity:1!important}
+.person-tab .person-tab-state{font-size:.72rem;color:#47763b;font-weight:700}
+.person-tab.selected{background:#e2f1df!important;border:2px solid #43834b!important;color:#203b22!important}
+.person-tab.selected .person-tab-name{font-weight:800!important}
+
+/* Namen bleiben in allen Personenauswahlfeldern sichtbar – auch ohne Auswahl */
+#personChooser .person-choice .pc-name,
+#comparePeople .compare-check .compare-person-name,
+.person-tabs .person-tab .person-tab-name,
+.person-tabs button .person-tab-name{
+ display:block!important;visibility:visible!important;opacity:1!important;
+ color:#263326!important;text-indent:0!important;font-size:1rem!important;
+}
+#personChooser .person-choice:not(.active) .pc-name,
+#comparePeople .compare-check:not(:has(input:checked)) .compare-person-name,
+.person-tabs .person-tab:not(.selected) .person-tab-name{
+ display:block!important;visibility:visible!important;opacity:1!important;
+ color:#263326!important;
+}
+.person-tabs .person-tab{min-height:42px!important}
+.person-tabs .person-tab-state{display:inline-block!important;visibility:visible!important;opacity:1!important}
+
+/* Final visibility override: names always visible in all person tiles */
+#personChooser button.person-choice > div.pc-name,
+#personChooser button.person-choice > div.pc-meta,
+#personChooser button.person-choice > div.pc-selected,
+#comparePeople label.compare-check > span > strong.compare-person-name,
+#waterPersonTabs button.person-tab > span.person-tab-name,
+#foodPersonTabs button.person-tab > span.person-tab-name,
+#weightPersonTabs button.person-tab > span.person-tab-name {
+ display:block!important;visibility:visible!important;opacity:1!important;
+ position:static!important;clip:auto!important;clip-path:none!important;
+ width:auto!important;height:auto!important;overflow:visible!important;
+ color:#263326!important;text-indent:0!important;
+}
+#personChooser button.person-choice:not(.active) > div.pc-name,
+#personChooser button.person-choice:not(.active) > div.pc-meta,
+#personChooser button.person-choice:not(.active) > div.pc-selected {
+ display:block!important;visibility:visible!important;opacity:1!important;
+}
+.compare-selected-summary{padding:9px 0 12px;color:#42543e}
+
+/* Kontrast für die dunkelgrüne aktive Personenkachel */
+#personChooser button.person-choice.active,
+#personChooser button.person-choice.active:hover,
+#personChooser button.person-choice.active:focus {
+  background:#286b35!important;
+  border-color:#20582b!important;
+  color:#fff!important;
+}
+#personChooser button.person-choice.active .pc-name,
+#personChooser button.person-choice.active .pc-meta,
+#personChooser button.person-choice.active .pc-selected {
+  color:#fff!important;
+}
+
+/* Aktive Personenkachel: auch der Name selbst ist weiß */
+#personChooser button.person-choice.active .pc-name,
+#personChooser button.person-choice.active .pc-name *,
+#personChooser button.person-choice.active .pc-meta,
+#personChooser button.person-choice.active .pc-selected {
+  color:#ffffff!important;
+}
+
+.week-order-tools{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+.week-order-tools[hidden]{display:none!important}
+.week-order-tools button{min-width:36px;padding:5px 10px}
+</style>
+
+<style>
+/* Erweiterung: persönlicher Editor und Tagesprotokoll */
+.editor-panel{background:#fff;border:2px solid #cbdcbe;border-radius:16px;padding:16px;margin:0 0 24px}
+.editor-panel h2{margin-bottom:5px}.editor-panel p{color:#657164;margin:4px 0 12px}
+.editor-row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.editor-field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:145px}
+.editor-field label{font-size:.82rem;font-weight:700;color:#52614f}
+.editor-field input,.editor-field select,.log-input{border:1px solid #d6e0d1;border-radius:9px;padding:10px;font:inherit;min-width:0;background:#fff;color:#263126}
+.editor-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.editor-panel button.active{background:#294f22}
+.person-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.person-tabs button{background:#e9efe5;color:#35532b}.person-tabs button.selected{background:#548d38;color:#fff}
+.tracker-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px}
+.water-row{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.water-cup{width:37px;height:43px;border:2px solid #7eafd0;border-radius:7px 7px 10px 10px;background:#f7fcff;color:#477da0;font-size:1.25rem;padding:0}
+.water-cup.done{background:#a9d9f0;color:#174e70;border-color:#579dc6}
+.food-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed #dfe7da}
+.food-row input[type=checkbox]{width:18px;height:18px;accent-color:#548d38}
+.food-row input[type=text]{width:100%;min-width:0;border:1px solid #dfe7da;border-radius:7px;padding:8px;font:inherit}
+.food-row button{padding:5px 9px;background:#f2e7e5;color:#873d32}
+.small-note{font-size:.83rem;color:#657164}
+.editing [data-editable="true"]{outline:1px dashed #8eaf7b;outline-offset:3px;border-radius:3px;cursor:text}
+.edit-hint{background:#fff5d9;padding:9px 12px;border-radius:9px;margin:10px 0;color:#735a12;font-size:.9rem}
+.card .delete-card{display:none;position:absolute;right:10px;top:10px;background:#f2e7e5;color:#873d32;padding:5px 9px;font-size:.82rem}
+.editing .card{position:relative}.editing .card .delete-card{display:block}
+#recipeGrid .card{min-width:0}
+@media(max-width:600px){.editor-panel{padding:13px}.water-cup{width:34px;height:40px}}
+@media print{#personalTools,.delete-card{display:none!important}}
+.cloud-note{background:#edf5e9;border:1px solid #cbdcbe;border-radius:10px;padding:10px 13px;margin:10px 0;font-size:.92rem}
+</style>
+
+
+<style>
+.weight-svg{width:100%;height:auto;display:block;background:#fbfdf9;border-radius:10px}
+.weight-history{margin:10px 0 0;padding-left:18px}
+.balance-line{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.balance-line strong{white-space:nowrap}
+</style>
+
+<style>
+.person-manager{border:2px solid #8caf78;background:linear-gradient(135deg,#f7fbf4,#ffffff);padding:18px}
+.person-manager-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.person-manager h3{font-size:1.2rem;margin:0 0 4px;color:#355c2a}
+.person-manager p{margin:0 0 12px}
+.person-count{background:#e4f0dc;color:#355c2a;border-radius:20px;padding:6px 12px;font-weight:700;font-size:.88rem}
+.person-actions{align-items:end;margin-top:0}
+.person-actions button{min-height:43px}
+.person-manager .editor-row{align-items:end}
+#newPersonName{width:100%}
+#removePersonProfile:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.person-actions{width:100%}.person-actions button{flex:1}}
+</style>
+<style>
+/* Automatisch optimale Bildschirmnutzung: Handy, Tablet, Laptop, großer Monitor */
+:root{--pad:clamp(12px,2.6vw,44px)}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-size:clamp(15px,.82rem + .3vw,19px);padding-left:env(safe-area-inset-left,0);padding-right:env(safe-area-inset-right,0)}
+header{padding-left:0;padding-right:0}
+.wrap,.navinner{max-width:min(100%,2200px);padding-left:var(--pad);padding-right:var(--pad)}
+.lead{max-width:90ch}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,clamp(240px,21vw,340px)),1fr))}
+#woche .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.tracker-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.person-chooser{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.editor-field{min-width:min(100%,145px)}
+input[type=search]{min-width:min(100%,210px)}
+input,select,textarea,img,video,svg{max-width:100%}
+.recipe-dialog{width:min(760px,calc(100% - 24px));max-height:92vh;max-height:92dvh;overflow:auto}
+@media(max-width:560px){.recipe-form{grid-template-columns:1fr}.editor-actions button,.toolbar button{flex:1 1 auto}}
+@media(pointer:coarse){button,.water-cup{min-height:44px}.water-cup{min-width:40px}}
+@media(min-width:1500px){main{padding-top:32px}.card{padding:20px}}
+.my-day{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0;background:#fcfdfb}
+.my-day>summary{cursor:pointer;font-weight:700}
+.my-meal{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;padding:9px 0;border-top:1px dashed var(--line)}
+.my-meal>div:first-child{flex:1 1 260px;min-width:0}
+.my-meal-actions{display:flex;gap:6px;flex-wrap:wrap}
+.my-meal-actions button{padding:7px 11px;font-size:.88rem}
+@media print{#myMealsCard{display:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Ernährungsplan & Rezeptbuch</h1>
+  <p>Eine übersichtliche digitale Sammlung der abfotografierten Ernährungs- und Rezeptseiten – mit Wochenrhythmus, Tagesideen und Rezepten.</p>
+  <p style="margin-top:6px"><a href="#" onclick="appBackendSetup();return false" style="color:inherit;font-size:.85em">⚙ Sync einrichten</a></p>
+</div></header>
+<nav><div class="navinner">
+<a href="#ernaehrungsrechner">Kalorien & Eiweiß</a><a href="#woche">Wochenrhythmus</a><a href="#tage">Tagespläne</a><a href="#rezepte">Rezepte</a><a href="#grundlagen">Ernährungsgrundlagen</a><a href="#tagebuch">Tagebuch</a>
+</div></nav>
+<main class="wrap">
+
+<section id="personalTools" class="editor-panel">
+ <h2>Persönlicher Bereich</h2>
+ <p>Verwalte hier alle Familienmitglieder. Jede Person kann ein eigenes Profil mit persönlichen Ernährungs-, Gewichts- und Aktivitätsdaten erhalten.</p>
+ <div class="person-manager card" style="margin-bottom:14px">
+  <div class="person-manager-head">
+   <div><h3>Personenverwaltung</h3><p class="small-note">Hier kannst du Familienmitglieder hinzufügen, auswählen oder entfernen. Jede Person hat eigene Ernährungs-, Gewichts- und Aktivitätsdaten.</p></div>
+   <span class="person-count" id="personCount">0 Personen</span>
+  </div>
+  <div class="editor-row">
+   <select id="nutritionPerson" hidden aria-hidden="true"></select>
+   <div class="editor-field" style="flex:1 1 100%"><label>Person auswählen</label><div id="personChooser" class="person-chooser"></div></div>
+   <div class="editor-field">
+    <label for="newPersonName">Name der neuen Person</label>
+    <input id="newPersonName" type="text" maxlength="40" placeholder="Name eingeben">
+    <div id="newPersonDetails" class="editor-row" style="display:none;margin-top:12px">
+     <div class="editor-field"><label for="newPersonAge">Alter (Jahre)</label><input id="newPersonAge" type="number" min="1" max="120" placeholder="z. B. 35"></div>
+     <div class="editor-field"><label for="newPersonSex">Berechnungsgrundlage</label><select id="newPersonSex"><option value="male">Männlich</option><option value="female">Weiblich</option></select></div>
+     <div class="editor-field"><label for="newPersonHeight">Körpergröße (cm)</label><input id="newPersonHeight" type="number" min="100" max="230" placeholder="z. B. 175"></div>
+     <div class="editor-field"><label for="newPersonWeight">Aktuelles Gewicht (kg)</label><input id="newPersonWeight" type="number" min="25" max="300" step="0.1" placeholder="z. B. 80"></div>
+     <div class="editor-field"><label for="newPersonGoal">Persönliches Ziel</label><select id="newPersonGoal"><option value="muskelaufbau">Muskelaufbau</option><option value="abnehmen">Abnehmen</option><option value="halten">Gewicht halten</option></select></div>
+     <div class="editor-field"><label for="newPersonActivity">Aktivitätsniveau</label><select id="newPersonActivity"><option value="wenig">Wenig</option><option value="normal" selected>Normal</option><option value="viel">Viel</option><option value="sport">Kraftsport</option></select></div>
+    </div>
+   </div>
+   <div class="editor-actions person-actions">
+    <button id="addPersonProfile" type="button">+ Person hinzufügen</button>
+    <button class="secondary" id="removePersonProfile" type="button">Ausgewählte Person entfernen</button>
+   </div>
+   <div id="personCreatedSummary" class="person-created-summary" hidden aria-live="polite"></div>
+  </div>
+  <section class="card family-compare" style="margin-top:14px">
+   <h3>Familienvergleich</h3>
+   <p class="small-note">Wähle eine oder mehrere Personen. Für den Vergleich werden alle ausgewählten Familienmitglieder nebeneinander angezeigt.</p>
+   <div id="comparePeople" class="person-chooser"></div>
+   <div class="editor-field" style="max-width:230px;margin-top:10px"><label for="compareDate">Vergleichsdatum</label><input id="compareDate" type="date"></div>
+   <div id="familyCompareResults" style="overflow-x:auto;margin-top:12px"></div>
+  </section>
+ </div>
+ <div class="editor-row">
+  <div class="editor-field"><label for="waterGoal">Wasserziel pro Tag (Gläser)</label><input id="waterGoal" type="number" min="1" max="20" value="6"></div>
+  <div class="editor-field"><label for="logDate">Datum</label><input id="logDate" type="date"></div>
+ </div>
+ <div class="editor-actions">
+  <button id="editToggle" type="button">Inhalte bearbeiten</button>
+  <button class="secondary" id="addRecipe" type="button">+ Rezept hinzufügen</button>
+  <button class="secondary" id="addMealIdea" type="button">+ Mahlzeitenidee hinzufügen</button>
+  <button class="secondary" id="addTextCard" type="button">+ eigenen Abschnitt hinzufügen</button>
+  <button class="secondary" id="exportData" type="button">Daten sichern (JSON)</button>
+  <button class="secondary" id="importData" type="button">Sicherung importieren</button>
+  <input id="importFile" type="file" accept="application/json" hidden>
+ </div>
+ <div id="editHint" class="edit-hint" hidden>Bearbeitungsmodus ist aktiv: Du kannst Texte direkt anklicken und ändern. Über „Löschen“ entfernst du ganze Karten. Änderungen werden automatisch gespeichert.</div>
+ <div class="tracker-grid">
+  <article class="card">
+   <h3>Tagesprotokoll – Wasser</h3>
+   <div class="person-tabs" id="waterPersonTabs"></div>
+   <div id="waterTracker"></div>
+   <p class="small-note">Ein Feld steht für ein Glas Wasser. Das Tagesziel kannst du oben verändern.</p>
+  </article>
+  <article class="card">
+   <h3>Was habe ich heute gegessen?</h3>
+   <div class="person-tabs" id="foodPersonTabs"></div>
+   <div id="foodTracker"></div>
+   <div class="editor-actions"><button class="secondary" id="addFood" type="button">+ Essen / Mahlzeit eintragen</button></div>
+   <p class="small-note">Jede Mahlzeit kann individuell benannt und nach dem Essen abgehakt werden.</p>
+  </article>
+ </div>
+
+ <div class="tracker-grid">
+  <article class="card">
+   <h3>Messwerte dokumentieren</h3>
+   <div class="person-tabs" id="weightPersonTabs"></div>
+   <div class="editor-field measurement-date-field">
+    <label for="weightDate">Messdatum <span aria-hidden="true">📅</span></label>
+    <input id="weightDate" type="date" aria-label="Datum der Messung auswählen">
+    <p class="small-note">Über das Kalenderfeld kannst du auch ältere Messwerte nachtragen.</p>
+   </div>
+   <div class="editor-row">
+    <div class="editor-field"><label for="weightValue">Gewicht in kg</label><input id="weightValue" type="number" min="20" max="400" step="0.1" placeholder="z. B. 82,5"></div>
+    <div class="editor-field"><label for="bloodPressureSys">Blutdruck – systolisch</label><input id="bloodPressureSys" type="number" min="50" max="260" step="1" placeholder="z. B. 125"></div>
+    <div class="editor-field"><label for="bloodPressureDia">Blutdruck – diastolisch</label><input id="bloodPressureDia" type="number" min="30" max="160" step="1" placeholder="z. B. 80"></div>
+    <div class="editor-field"><label for="pulseValue">Puls (Schläge/Min.)</label><input id="pulseValue" type="number" min="30" max="220" step="1" placeholder="z. B. 70"></div>
+    <div class="editor-field"><label for="weightNote">Notiz (optional)</label><input id="weightNote" type="text" maxlength="100" placeholder="z. B. morgens, vor dem Frühstück"></div>
+   </div>
+   <div class="editor-actions"><button id="saveWeight" type="button">Messwerte speichern</button><button class="secondary" id="deleteWeight" type="button">Eintrag für dieses Datum löschen</button></div>
+   <div id="weightHistory" class="small-note"></div>
+  </article>
+  <article class="card">
+   <h3>Gewichtsverlauf</h3>
+   <div id="weightChart" aria-label="Gewichtsverlauf als Diagramm"></div>
+   <p class="small-note">Die Kurve zeigt gespeicherte Messungen der ausgewählten Person.</p>
+   <div id="weightTargets" class="card" style="margin-top:14px;background:var(--soft,#f4f7f1)">
+    <h3>Deine persönlichen Tagesziele</h3>
+    <div id="calorieTarget" class="cloud-note">Kalorienziel wird aus dem Personenprofil berechnet.</div>
+    <div id="proteinTarget" class="small-note" style="margin-top:6px">Eiweißziel wird aus dem Personenprofil berechnet.</div>
+    <p class="small-note">Die Richtwerte ändern sich automatisch, wenn du in der Personenverwaltung das Profil oder Gewicht aktualisierst.</p>
+   </div>
+  </article>
+  <article class="card">
+   <h3>Wochenbilanz</h3>
+   <p class="small-note" id="weekRange"></p>
+   <div id="weeklyBalance"></div>
+  </article>
+ </div>
+
+ <p id="saveStatus" class="small-note" aria-live="polite">Verbindung zur gemeinsamen Cloud wird hergestellt …</p>
+</section>
+
+<section id="woche" class="section">
+<h2>Der Wochenrhythmus</h2>
+<p class="lead">Die Buchseiten beschreiben einen Wochenablauf mit einem Kohlenhydrate-Tag, zwei Eiweiß-Tagen, drei Mixed-Tagen und einem „All you can eat“-Tag.</p>
+<div class="grid">
+ <article class="card day"><span class="tag">Montag</span><h3>Mixed-Tag</h3><p>3 Mahlzeiten im Abstand von 4–6 Stunden.</p><p class="muted">Morgens kohlenhydratreich · mittags Mischkost · abends eiweißreich.</p></article>
+ <article class="card day"><span class="tag blue">Dienstag</span><h3>Eiweiß-Tag</h3><p>5 Mahlzeiten im Abstand von etwa 2–3 Stunden.</p><p class="muted">Eiweißbetont; Kohlenhydrate, besonders aus Brot, Reis, Nudeln und Obst, laut Buch stark begrenzen.</p></article>
+ <article class="card day"><span class="tag">Mittwoch</span><h3>Mixed-Tag</h3><p>3 Mahlzeiten im Abstand von 4–6 Stunden.</p><p class="muted">Morgens kohlenhydratreich · mittags Mischkost · abends eiweißreich.</p></article>
+ <article class="card day"><span class="tag blue">Donnerstag</span><h3>Eiweiß-Tag</h3><p>5 Mahlzeiten im Abstand von etwa 2–3 Stunden.</p><p class="muted">Eiweißbetonte Auswahl.</p></article>
+ <article class="card day"><span class="tag">Freitag</span><h3>Mixed-Tag</h3><p>3 Mahlzeiten im Abstand von 4–6 Stunden.</p><p class="muted">Ausgewogene Mischkost.</p></article>
+ <article class="card day turbo"><span class="tag gold">Samstag</span><h3>Kohlenhydrate-Tag</h3><p>5 Mahlzeiten im Abstand von jeweils etwa 2 Stunden (3 Haupt- und 2 Zwischenmahlzeiten).</p><p class="muted">Kohlenhydratbetont, Fett und Eiweiß nur in geringen Mengen. Letzte Mahlzeit gegen 18 Uhr, anschließend 16 Stunden Fastenphase.</p></article>
+ <article class="card day free"><span class="tag">Sonntag</span><h3>„All you can eat“-Tag</h3><p>Essenszeit laut Buch von 10 bis 18 Uhr.</p><p class="muted">Essen, worauf man Lust hat. Softdrinks, billige Pflanzenfette und „leere Kalorien“ sollen vermieden werden.</p></article>
+</div>
+</section>
+
+<section id="tage" class="section">
+<h2>Mahlzeitenideen nach Tagesart</h2>
+<div class="grid">
+<article class="card">
+<h3>Kohlenhydrate-Tag</h3><span class="tag gold">5 Mahlzeiten · 10–18 Uhr</span>
+<div class="meal"><b>Frühstücksvarianten</b><ul><li>100 g Naturjoghurt (0,3 %), 1 TL Leinsamen, ca. 50 g Haferflocken, 1 EL Rosinen, 1 Banane</li><li>3 Eier, 2 EL Vollkornmehl, 2 EL Buchweizenmehl, 1 Banane</li><li>2 Scheiben Vollkornbrot mit 2 TL Schokocreme und ½ Banane</li><li>Smoothie aus Banane, Apfel, 100 g TK-Beeren und 200 ml Orangensaft; 3 EL Schmelzflocken</li></ul></div>
+<div class="meal"><b>Mittagsideen</b><ul><li>60 g Vollkornnudeln, 80 g Brokkoli, 50 g Garnelen, Gemüsebrühe, Zitrone und 1 TL Olivenöl</li><li>50 g Vollkornreis, 50 g Mais, 50 g Erbsen und stückige Tomaten</li><li>100 g Vollkornspaghetti mit Tomaten, Karotte, Zwiebel, Petersilie und 1 TL Agavendicksaft</li></ul></div>
+<div class="meal"><b>Abendessen</b><ul><li>150 g Hähnchen- oder Putenbruststreifen mit ca. 200 g gedünstetem Gemüse</li><li>Pfannkuchen aus 2 Eiern, 2 EL Eiweißpulver Vanille, 2 EL fettarmem Frischkäse und Backpulver</li><li>Rührei aus 2 Eiern und 2 Eiweiß mit Zucchini, Zwiebel und Räuchertofu</li></ul></div>
+</article>
+<article class="card">
+<h3>Eiweiß-Tag</h3><span class="tag blue">5 Mahlzeiten</span>
+<div class="meal"><b>Frühstück</b><ul><li>200 g Magerquark mit Mineralwasser cremig gerührt, 150 g Beeren oder Apfel und 2 EL Schmelzflocken</li><li>Proteinshake mit 200 ml fettarmer Milch und Kaffee; dazu Ananas</li><li>Rührei aus 2 Eiern und 200 g Tomaten</li><li>200 g Hüttenkäse mit Kräutern und 150 g Rohkost</li></ul></div>
+<div class="meal"><b>Mittagessen</b><ul><li>150 g gebratene Hähnchen- oder Putenbruststreifen mit gemischtem Salat und Dressing</li><li>200 g frisches oder TK-Gemüse mit Hähnchenbrust und 1 TL Pflanzenöl</li><li>300 g Asia-Gemüse mit 150 g Hähnchenbrust und etwas Sojasauce</li></ul></div>
+<div class="meal"><b>Abendessen</b><ul><li>2 Scheiben Eiweißbrot mit 3 EL Magerquark, Kresse und Tomate</li><li>Pikantes Rührei aus 2 Eiern und 1 Eiklar mit Kochschinkenwürfeln und Mozzarella</li><li>Rohkostteller mit Paprika, Gurke, Kohlrabi und Kräuterquark</li><li>Rührei mit Lauch, Champignons und Räuchertofu</li></ul></div>
+<div class="meal"><b>Snacks</b><ul><li>Proteinshake aus 30 g Pulver und 200 ml Wasser</li><li>250 ml Buttermilch</li><li>30 g Proteinriegel</li><li>Eine Handvoll Mandeln</li></ul></div>
+</article>
+<article class="card">
+<h3>Mixed-Tag</h3><span class="tag">3 Mahlzeiten</span>
+<div class="meal"><b>Frühstück</b><ul><li>6 EL ungezuckertes Müsli, 1 Banane oder ca. 120 g Obst, 200 g Naturjoghurt und 1 TL Honig</li><li>2 Scheiben Vollkornbrot mit 3 EL 3-Pfeffer-Quark und Paprika; dazu Orangensaft</li><li>6 EL Müsli, 100 g Obst und 150 g Sojajoghurt mit Kakao</li></ul></div>
+<div class="meal"><b>Mittagessen</b><ul><li>125 g Hähnchenbrust, 60 g Reis (Trockengewicht), Brokkoli, grüne Bohnen und fettfreier Sauerrahm</li><li>125 g Putenbrust, 60 g Vollkornnudeln und 150 g Brokkoli</li><li>Geräucherte Forelle mit Kartoffeln, grünen Bohnen und Joghurtdressing</li><li>Vegetarischer Nudeltopf mit Tomaten, Paprika, Erbsen und Kräuterfrischkäse</li><li>Kartoffel-Karottensuppe mit Kochschinken</li></ul></div>
+<div class="meal"><b>Abendessen</b><ul><li>2 Scheiben Eiweißbrot mit 3 EL Magerquark, Kresse und Tomate</li><li>Rührei aus 2 Eiern und 1 Eiklar mit Kochschinken und Mozzarella</li><li>Rohkostteller mit Kräuterquark</li><li>150 g Party-Garnelen mit Kräuterquark, Basilikum und Knoblauch</li></ul></div>
+</article>
+</div>
+</section>
+
+<section id="rezepte" class="section">
+<h2>Rezeptbuch</h2>
+<p class="lead">Rezepte aus den fotografierten Seiten. Suche nach Rezeptnamen oder Zutaten und öffne die Zubereitung.</p>
+<div class="toolbar"><input id="search" type="search" placeholder="Rezept oder Zutat suchen …" aria-label="Rezepte durchsuchen"><button class="secondary" onclick="document.getElementById('search').value='';filterRecipes()">Alle anzeigen</button><button onclick="window.print()">Drucken / als PDF speichern</button></div>
+<div class="grid" id="recipeGrid">
+<article class="card recipe" data-search="reis hähnchen gemüse curry basmati kirsch tomate">
+<h3>Schnelle Reispfanne mit Hähnchenbrust</h3><div class="meta">4 Portionen</div>
+<p><b>Zutaten:</b> 170 g Basmatireis, 340 g Gemüsefond, 150 g Hähnchenbrust, 10 Kirschtomaten, Saft ½ Zitrone, 2 Frühlingszwiebeln, 1 Bund Petersilie, 2 TL Curry, 1 TL Kreuzkümmel, 2 getrocknete rote Chilis, 1 TL Bärlauchpesto (alternativ Salz und Pfeffer), 2 EL Olivenöl.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Gemüsefond aufkochen, Reis zugeben und bei reduzierter Hitze 12–15 Minuten köcheln lassen, bis die Flüssigkeit verdampft und der Reis gar, aber bissfest ist. Hähnchen in Olivenöl gleichmäßig anbraten. Frühlingszwiebeln und Bärlauch zugeben und etwa 5 Minuten mitbraten. Reis, halbierte Tomaten, Gewürze, Zitronensaft und die Hälfte der Petersilie unterheben. Weitere 3–5 Minuten köcheln lassen und mit restlicher Petersilie servieren.</p></details></article>
+
+<article class="card recipe" data-search="avocado chia salat feldsalat ziegenkäse tomaten">
+<h3>Avocado-Chia-Salat</h3><div class="meta">Mengen wie im Buch angegeben</div>
+<p><b>Zutaten:</b> 150 g Feldsalat, 50 g getrocknete Tomaten, 10 g Chiasamen, 100 g Ziegenkäse, 1 reife Avocado, ½ Zitrone, 15 ml Olivenöl, 10 ml Balsamico, 10 ml Wasser, 1 Knoblauchzehe, 5 g frische Kräuter.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Feldsalat waschen und zupfen. Getrocknete Tomaten zerkleinern, Avocado schälen und würfeln. Zitrone auspressen. Ziegenkäse schneiden und auf dem Salat verteilen, Chiasamen darüberstreuen. Öl, Balsamico, Wasser und Knoblauch vermischen, Kräuter zerkleinern und würzen. Dressing über den Salat geben.</p></details></article>
+
+<article class="card recipe" data-search="fladenbrot eier butter flohsamenschalen mandelmehl quark">
+<h3>Fladenbrot</h3>
+<p><b>Zutaten:</b> 2 Eier, 25 g weiche Butter, 40 g Flohsamenschalen, 35 g Mandelmehl oder gemahlene Mandeln, 1½ EL Quark, 1 TL Backpulver, Salz, Sesam, Schwarzkümmel und Chiasamen.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Ofen auf 175 °C vorheizen. Runde Springform mit Backpapier auslegen und Rand leicht fetten. Eier und Butter schaumig rühren, Quark und trockene Zutaten unterrühren. 10 Minuten quellen lassen, gleichmäßig in die Form drücken, mit Sesam und Schwarzkümmel bestreuen und leicht andrücken. Etwa 30 Minuten backen. Abkühlen lassen und aus der Form lösen.</p></details></article>
+
+<article class="card recipe" data-search="linguini zucchini hähnchen tomate parmesan joghurt">
+<h3>Tomaten-Zucchini-Linguini mit Hähnchen</h3>
+<p><b>Zutaten:</b> 2 Zucchini, 2 Hähnchenbrüste, 150 g Kirschtomaten, 150 g griechischer Joghurt, 50 g geriebener Parmesan, 60 ml Hühnerbrühe, Salz, Pfeffer, gehackter Knoblauch und gehobelter Basilikum.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Zucchini längs in Streifen schneiden, mit 1 EL Salz vermengen und etwa 20 Minuten ziehen lassen. Anschließend in einem Handtuch ausdrücken. Hähnchen würfeln, würzen und in etwas Öl anbraten. Zucchini und halbierte Tomaten mit Basilikum 1–2 Minuten köcheln lassen und herausnehmen. Knoblauch in derselben Pfanne kurz anbraten, Brühe zugeben und reduzieren. Joghurt und Parmesan einrühren, Basilikum zugeben und zu einer homogenen Sauce köcheln. Hähnchen und Gemüse wieder dazugeben.</p></details></article>
+
+<article class="card recipe" data-search="seelachs frischkäse röllchen omelett dill">
+<h3>Seelachs-Frischkäseröllchen</h3>
+<p><b>Zutaten:</b> 2–3 Eier, Frischkäse, Seelachs, Zitronensaft, Dill, Salz und Pfeffer.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Eier verrühren, würzen und als Omelett braten. Frischkäse mit Seelachs vermengen, mit Zitronensaft, Dill, Salz und Pfeffer würzen. Omelett damit füllen und einrollen.</p></details></article>
+
+<article class="card recipe" data-search="zucchinischiffchen hackfleisch rind tomaten käse">
+<h3>Zucchinischiffchen mit Hackfleischfüllung</h3>
+<p><b>Zutaten:</b> 4 Zucchini, 400 g Tomaten, 1 Zwiebel, 2 EL Olivenöl, 2 Knoblauchzehen, 400 g Rinderhackfleisch, 1 EL Thymian, Salz, Pfeffer, 60 g geriebener Käse.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Backofen auf 180 °C Ober-/Unterhitze vorheizen. Zucchini längs halbieren und aushöhlen, dabei etwa 0,8 cm Rand stehen lassen. Tomaten und Zwiebel würfeln. Zwiebel in Olivenöl glasig anschwitzen, Knoblauch zugeben und etwas abkühlen lassen. Hackfleisch mit Tomaten, Zwiebeln, Knoblauch und Thymian mischen und würzen. Zucchini füllen, in eine Auflaufform setzen, Käse darübergeben und etwa 30 Minuten garen.</p></details></article>
+
+<article class="card recipe" data-search="feldsalat süßkartoffeln kokosöl dressing avocado">
+<h3>Feldsalat mit angebratenen Süßkartoffeln</h3>
+<p><b>Zutaten:</b> 200 g Süßkartoffeln, 1 TL Kokosöl. Dressing: 1 EL Olivenöl, 1 EL Balsamicoessig, 1 Prise Salz, 1 Prise Pfeffer; optional ½ Avocado.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Süßkartoffeln schälen und klein schneiden. Mit Kokosöl etwa 10 Minuten in einer Pfanne anbraten, salzen und pfeffern. Salat waschen und in eine Schüssel geben, Tomaten zerkleinern und dazugeben. Dressing anrühren und unter den Salat heben.</p></details></article>
+
+<article class="card recipe" data-search="low carb karottenbrot karotten sonnenblumenkerne mandelmehl">
+<h3>Low-Carb-Karottenbrot</h3>
+<p><b>Zutaten:</b> 3 mittelgroße Karotten, 4 mittelgroße Eier, 100 g Crème fraîche, 80 g Sonnenblumenkerne, 60 g Mandelmehl, 2 EL Flohsamenschalenpulver, 1 EL Xucker, 2 TL Backpulver, Meersalz.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Backofen auf 200 °C Ober-/Unterhitze vorheizen. Alle Zutaten (ein paar Sonnenblumenkerne zurückbehalten) mit einer Küchenmaschine vermischen und den Teig einige Minuten ziehen lassen. Auf ein Backblech geben, gleichmäßig verstreichen, mit feuchtem Messer einschneiden und mit den restlichen Kernen bestreuen. 25–30 Minuten backen. Tortenring erst entfernen, wenn das Brot abgekühlt ist.</p></details></article>
+
+<article class="card recipe" data-search="bananenbrot dinkel walnüsse datteln mandelmilch">
+<h3>Bananenbrot</h3>
+<p><b>Zutaten:</b> 275 g Dinkel-Vollkornmehl, 2 TL Backpulver, 1 TL Zimt, 1 Prise Salz, 50 g Walnüsse, 40 g Kokosöl, 80 g Datteln (4–6 Stück), 50 ml ungesüßte Mandelmilch, 4 reife Bananen (ca. 700 g), 1 TL Vanilleextrakt.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Ofen auf 180 °C vorheizen. Mehl, Backpulver, Zimt und Salz mischen. Walnüsse grob hacken. Kokosöl schmelzen und in die Mehlmischung rühren. Datteln entsteinen und mit Mandelmilch zu einer Paste pürieren. Drei Bananen zerdrücken, Vanille und Dattelpaste einrühren. Alles zur Mehlmischung geben und verrühren, bis das Mehl eingearbeitet ist. Teig in eine gefettete Kastenform geben. Letzte Banane längs teilen, auflegen und leicht eindrücken. Etwa 50 Minuten goldbraun backen.</p></details></article>
+
+<article class="card recipe" data-search="walnussbrot rosmarin weizenvollkornmehl hefe honig">
+<h3>Walnussbrot mit Rosmarin</h3>
+<p><b>Zutaten:</b> 500 g Weizen-Vollkornmehl, 1 Tütchen Trockenhefe, 1 TL Vollrohrzucker (10 g), 2 Zweige Rosmarin, 150 g Walnusskerne, 2 EL Honig, 1 TL Salz, Pfeffer, 50 ml Milch (1,5 %), 50 ml Olivenöl sowie 250 ml lauwarmes Wasser.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Mehl, Hefe und Zucker mischen. 250 ml lauwarmes Wasser mit dem Knethaken unterrühren, bis ein Teigkloß entsteht. Zugedeckt an einem warmen Ort etwa 30 Minuten gehen lassen. Rosmarin abzupfen und hacken. Walnüsse ohne Fett rösten, Honig und Rosmarin untermischen, erwärmen und würzen. Milch lauwarm erhitzen und mit Öl unter den Teig rühren. Nuss-Honig-Mischung unterkneten, bis der Teig glatt ist. Laib formen, auf Backpapier legen und nochmals 20 Minuten gehen lassen. Bei 220 °C etwa 40 Minuten backen.</p></details></article>
+
+<article class="card recipe" data-search="chia eiweißbrötchen quark frischkäse flohsamenschalen">
+<h3>Chia-Eiweißbrötchen</h3>
+<p><b>Zutaten:</b> 2 EL Quark, 1 EL Frischkäse, 2 Eier, ½ Päckchen Backpulver, 25 g geriebener Käse, 5 EL Flohsamenschalen, 1 EL Chiasamen, 1 EL geschroteter Leinsamen, 1 Handvoll Sesam.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Backofen auf 200 °C Ober-/Unterhitze vorheizen. Alle Zutaten außer Sesam vermischen und mindestens 10 Minuten quellen lassen. Vier Brötchen formen, einschneiden und mit Sesam bestreuen. 30–40 Minuten backen, bis die Oberfläche goldbraun ist.</p></details></article>
+
+<article class="card recipe" data-search="frühstückssmoothie spinat ananas mango blaubeeren himbeeren buttermilch">
+<h3>Frühstückssmoothie</h3><div class="meta">Für 4 Gläser</div>
+<p><b>Zutaten:</b> 50 g Baby-Blattspinat, 1 Spalt Ananas, ½ Mango, 150 g Blaubeeren, 125 g Himbeeren, 500 ml Buttermilch, 4 TL Leinsamen.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Spinat waschen und abtropfen lassen. Obst waschen und alles anschließend pürieren. In Gläser füllen und Leinsamen daraufgeben.</p></details></article>
+
+<article class="card recipe" data-search="bounty magerquark kokosöl backkakao kokosraspel erythrit">
+<h3>„Bounty“</h3>
+<p><b>Zutaten:</b> 250 g Magerquark, 1 EL Kokosöl, 1 EL Backkakao, 10 g Kokosraspel, 2 EL Erythrit.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Kokosöl in der Mikrowelle schmelzen. Mit 1 TL Erythrit und Backkakao vermischen. Quark mit restlichem Erythrit und Kokosraspeln vermengen. Flüssige Kokos-Schokolade darübergeben und etwa 30 Minuten kalt stellen.</p></details></article>
+
+<article class="card recipe" data-search="low carb schoko pancakes banane eiweiß leinsamen">
+<h3>Low-Carb-Schoko-Pancakes</h3>
+<p><b>Zutaten:</b> ½ Banane, 2 Eiweiße, 1–2 Löffel PRO 80 Schoko, 2 TL geschrotete Leinsamen.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Banane, Eiweiße, Proteinpulver und Leinsamen mischen. Beschichtete Pfanne vorheizen und die Masse portionsweise von beiden Seiten braten. Nach Belieben Beeren darübergeben.</p></details></article>
+
+<article class="card recipe" data-search="joghurt blaubeeren pekannüsse haferflocken banane">
+<h3>Joghurt mit Blaubeeren</h3>
+<p><b>Zutaten:</b> 50 g Blaubeeren, 1 EL Pekannüsse, 50 g Haferflocken, ½ Banane, 200 g Naturjoghurt (1,5 % Fett).</p>
+<details><summary>Zubereitung anzeigen</summary><p>Joghurt, Blaubeeren, Bananenscheiben, Nüsse und Haferflocken in ein Glas schichten.</p></details></article>
+
+<article class="card recipe" data-search="bananen walnuss chia oatmeal mandelmilch zimt">
+<h3>Bananen-Walnuss-Chia-Oatmeal</h3>
+<p><b>Zutaten:</b> 4 EL Chiasamen, 200 ml Mandelmilch, ½ TL Zimt, 1 TL Xucker, ½ Banane, 20 g Walnüsse.</p>
+<details><summary>Zubereitung anzeigen</summary><p>Alle Zutaten außer Banane und Walnüssen in eine Schüssel geben und etwa 2 Stunden oder über Nacht quellen lassen. Banane in Scheiben schneiden, Walnüsse zerkleinern und darübergeben.</p></details></article>
+</div>
+</section>
+
+<section id="grundlagen" class="section">
+<h2>Ernährungsgrundlagen aus dem Buch</h2>
+<div class="grid">
+<article class="card"><h3>Eiweiß</h3><p>Genannte Quellen: Sojaprodukte, Milchprodukte, Fleisch und Hülsenfrüchte. Das Buch nennt als Richtwert 1,5 g Eiweiß je kg Körpergewicht und empfiehlt Quark oder einen Proteinshake als Zwischen- oder Zusatzmahlzeit.</p></article>
+<article class="card"><h3>Kohlenhydrate</h3><p>Als geeignete Quellen nennt das Buch Getreidekörner, Vollkornprodukte, Hafer- und Weizenflocken, Hülsenfrüchte, Kartoffeln, Nudeln, Brot und Reis. Zuckerreiche Speisen und Getränke sowie stark ausgemahlene Mehle sollen eingeschränkt werden.</p></article>
+<article class="card"><h3>Ernährungspyramide</h3><ul><li>Gemüse und Wasser: reichlich</li><li>Eiweiß: häufig, z. B. Geflügel, Fleisch, Fisch, Milchprodukte und Magerquark</li><li>Kohlenhydrate: in Maßen, bevorzugt Vollkornbrot, Knäckebrot, Haferflocken und Vollkornreis</li><li>Zucker und Alkohol: laut Buch möglichst selten</li></ul></article>
+<article class="card"><h3>Trinken</h3><ul><li>Im Buch empfohlen: 2,5–3 Liter pro Tag</li><li>Mineralwasser (still), ungesüßter Tee</li><li>2–3 Tassen schwarzer Kaffee</li><li>Alkohol, Softdrinks und Säfte meiden</li><li>Keine gesüßten Getränke</li></ul></article>
+</div>
+<div class="note" style="margin-top:14px"><b>Hinweis zur Einordnung:</b> Dies ist eine Übertragung der Buchseiten, keine medizinisch geprüfte Diätanweisung. Die dort genannten Mengen, Eiweißziele, Fastenphasen und Tagesregeln sind nicht automatisch für jede Person passend. Trinkmenge und Ernährung sollten bei Erkrankungen oder ärztlichen Vorgaben individuell abgestimmt werden.</div>
+</section>
+
+
+<section id="ernaehrungsrechner" class="section">
+ <h2>Ernährungsrechner – Kalorien & Eiweiß</h2>
+ <p class="lead">Personenprofile, Fotoanalyse, Barcode, manuelle Eingabe und Zutaten-Rechner. Nährwerte werden erst nach deiner Bestätigung gespeichert.</p>
+ <div class="card" style="margin-bottom:14px">
+  <div class="editor-field" style="max-width:230px"><label for="nutritionDate">Datum für das Ernährungsprotokoll</label><input id="nutritionDate" type="date"></div>
+  <p class="small-note">Das persönliche Kalorienziel und Eiweißziel werden aus dem oben ausgewählten Personenprofil übernommen und im Gewichtsverlauf angezeigt.</p>
+ </div>
+ <div class="grid">
+  <article class="card"><h3>1. Essen fotografieren</h3><p class="small-note">Foto auswählen. Die KI schätzt Lebensmittel und Mengen; bitte vor dem Speichern prüfen.</p><input id="mealPhoto" type="file" accept="image/*" capture="environment"><div class="editor-actions"><button id="analyzePhoto" type="button">Foto analysieren</button></div><div id="photoResult" class="small-note" aria-live="polite"></div></article>
+  <article class="card"><h3>2. Barcode scannen</h3><p class="small-note">Kamera-Zugriff hängt vom Gerät und Browser ab. Alternativ Barcode-Nummer eingeben.</p><div class="editor-field"><label for="barcodeInput">EAN / Barcode</label><input id="barcodeInput" inputmode="numeric" placeholder="z. B. 400..." maxlength="14"></div><div class="editor-actions"><button id="lookupBarcode" type="button">Produkt suchen</button><button class="secondary" id="startScanner" type="button">Kamera öffnen</button></div><div id="barcodeResult" class="small-note"></div><video id="barcodeVideo" playsinline style="display:none;width:100%;max-height:180px;margin-top:8px"></video></article>
+  <article class="card"><h3>3. Lebensmittel manuell eingeben</h3><div class="editor-field"><label for="foodName">Lebensmittel</label><input id="foodName" placeholder="z. B. Rinderhackfleisch"></div><div class="editor-row"><div class="editor-field"><label for="foodAmount">Menge (g)</label><input id="foodAmount" type="number" min="1" value="100"></div><div class="editor-field"><label for="foodKcal">kcal pro 100 g</label><input id="foodKcal" type="number" min="0" step="0.1"></div><div class="editor-field"><label for="foodProtein">Eiweiß pro 100 g</label><input id="foodProtein" type="number" min="0" step="0.1"></div></div><div class="editor-row"><div class="editor-field"><label for="foodCarbs">Kohlenhydrate / 100 g</label><input id="foodCarbs" type="number" min="0" step="0.1"></div><div class="editor-field"><label for="foodFat">Fett / 100 g</label><input id="foodFat" type="number" min="0" step="0.1"></div><div class="editor-field"><label for="foodFiber">Ballaststoffe / 100 g</label><input id="foodFiber" type="number" min="0" step="0.1"></div></div><div class="editor-actions"><button id="addFoodItem" type="button">Zur Mahlzeit hinzufügen</button></div></article>
+  <article class="card"><h3>4. Mahlzeit zusammenstellen</h3><div class="editor-field"><label for="mealName">Name der Mahlzeit</label><input id="mealName" value="Mahlzeit"></div><div id="mealComponents" class="small-note">Noch keine Zutaten hinzugefügt.</div><div id="mealTotals" style="font-weight:800;margin-top:10px">0 kcal · 0 g Eiweiß</div><div class="editor-actions"><button id="saveMeal" type="button">Mahlzeit speichern</button><button class="secondary" id="clearMeal" type="button">Leeren</button></div></article>
+ </div>
+ <div class="card" style="margin-top:14px"><h3>Tagesbilanz</h3><div id="nutritionDaily" class="small-note">Noch keine gespeicherten Mahlzeiten.</div></div><div class="grid" style="margin-top:14px"><article class="card"><h3>Aktivitätstagebuch</h3>
+<p class="small-note">Aktivitäten werden getrennt je Person und Datum gespeichert. Die Beispielwerte Radfahren · 45 Minuten · mittel sind vorausgefüllt, aber noch nicht gespeichert.</p>
+<div class="editor-row">
+ <div class="editor-field"><label for="activityType">Aktivität</label><select id="activityType"><option>Radfahren</option><option>Gehen</option><option>Joggen</option><option>Krafttraining</option><option>Schwimmen</option><option>Hausarbeit / Garten</option><option>Körperlich anstrengende Arbeit</option><option>Sonstiges</option></select></div>
+ <div class="editor-field"><label for="activityCustom">Eigene Aktivität (optional)</label><input id="activityCustom" placeholder="z. B. Wandern"></div>
+ <div class="editor-field"><label for="activityMinutes">Dauer (Minuten)</label><input id="activityMinutes" type="number" min="1" max="1440" value="45"></div>
+ <div class="editor-field"><label for="activityIntensity">Intensität</label><select id="activityIntensity"><option value="leicht">Leicht</option><option value="mittel" selected>Mittel</option><option value="intensiv">Intensiv</option></select></div>
+</div>
+<div class="editor-row">
+ <div class="editor-field"><label for="activitySteps">Schritte (optional)</label><input id="activitySteps" type="number" min="0" max="100000" value="0"></div>
+ <div class="editor-field"><label for="activityDistance">Strecke in km (optional)</label><input id="activityDistance" type="number" min="0" step="0.1" placeholder="z. B. 12"></div>
+</div>
+<div class="editor-actions"><button id="saveActivity" type="button">Aktivität speichern</button></div>
+<div id="activityList" class="small-note" style="margin-top:10px"></div>
+<p class="small-note">Zusätzliche Kalorien werden als Netto-Schätzung berechnet, damit Ruheverbrauch nicht doppelt gezählt wird. Apple Health und Samsung Health werden später über HealthKit bzw. Health Connect angebunden.</p>
+</article><article class="card"><h3>Motivation & Wochen-Auswertung</h3><div id="nutritionAnalytics"></div></article></div>
+ <p class="small-note" id="nutritionStatus" aria-live="polite">Ernährungsdaten werden geladen …</p>
+</section>
+
+<section id="tagebuch" class="section">
+<h2>Mein Ernährungstagebuch – Wochenübersicht</h2>
+<p class="lead">Zum Ausdrucken oder direkt am Bildschirm abhaken. Die Einträge werden nur in dieser geöffneten Seite geführt und nicht online gespeichert.</p>
+<div class="card checklist">
+<div class="grid">
+<div><h3>Montag · Mixed-Tag</h3><label><input type="checkbox"> Frühstück</label><label><input type="checkbox"> Mittagessen</label><label><input type="checkbox"> Abendessen</label></div>
+<div><h3>Dienstag · Eiweiß-Tag</h3><label><input type="checkbox"> Mahlzeit 1</label><label><input type="checkbox"> Mahlzeit 2</label><label><input type="checkbox"> Mahlzeit 3</label><label><input type="checkbox"> Mahlzeit 4</label><label><input type="checkbox"> Mahlzeit 5</label></div>
+<div><h3>Mittwoch · Mixed-Tag</h3><label><input type="checkbox"> Frühstück</label><label><input type="checkbox"> Mittagessen</label><label><input type="checkbox"> Abendessen</label></div>
+<div><h3>Donnerstag · Eiweiß-Tag</h3><label><input type="checkbox"> Mahlzeit 1</label><label><input type="checkbox"> Mahlzeit 2</label><label><input type="checkbox"> Mahlzeit 3</label><label><input type="checkbox"> Mahlzeit 4</label><label><input type="checkbox"> Mahlzeit 5</label></div>
+<div><h3>Freitag · Mixed-Tag</h3><label><input type="checkbox"> Frühstück</label><label><input type="checkbox"> Mittagessen</label><label><input type="checkbox"> Abendessen</label></div>
+<div><h3>Samstag · Kohlenhydrate-Tag</h3><label><input type="checkbox"> 10 Uhr</label><label><input type="checkbox"> 12 Uhr</label><label><input type="checkbox"> 14 Uhr</label><label><input type="checkbox"> 16 Uhr</label><label><input type="checkbox"> 18 Uhr</label></div>
+<div><h3>Sonntag · Genuss-Tag</h3><label><input type="checkbox"> Essenszeit 10–18 Uhr beachtet</label></div>
+</div>
+<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+<label><input type="checkbox"> Wasser / ungesüßten Tee regelmäßig getrunken</label>
+</div>
+</section>
+</main>
+<footer>Digitale Zusammenstellung nach den bereitgestellten Buchseiten · Für den privaten Gebrauch</footer>
+
+<dialog id="recipeDialog" class="recipe-dialog">
+ <h3 id="recipeDialogTitle">Rezept hinzufügen</h3>
+ <form id="recipeForm" class="recipe-form">
+  <div class="wide"><label for="recipeName">Rezeptname</label><input id="recipeName" required maxlength="100" placeholder="z. B. Hähnchen-Gemüse-Pfanne"></div>
+  <div><label for="recipeServings">Portionen</label><input id="recipeServings" type="number" min="1" max="50" value="2" required></div>
+  <div><label for="recipeKcal">Kalorien pro Portion (kcal)</label><input id="recipeKcal" type="number" min="0" step="1" placeholder="optional"></div>
+  <div><label for="recipeProtein">Eiweiß pro Portion (g)</label><input id="recipeProtein" type="number" min="0" step="0.1" placeholder="optional"></div>
+  <div class="wide"><label for="recipeIngredients">Zutaten mit Mengen</label><textarea id="recipeIngredients" required placeholder="200 g Hähnchenbrust&#10;150 g Gemüse&#10;1 EL Öl"></textarea></div>
+  <div class="wide"><label for="recipeSteps">Zubereitung</label><textarea id="recipeSteps" required placeholder="1. Gemüse schneiden …&#10;2. Alles anbraten …"></textarea></div>
+ </form>
+ <div class="recipe-dialog-actions"><button type="button" class="secondary" id="recipeCancel">Abbrechen</button><button type="submit" form="recipeForm" id="recipeSave">Rezept speichern</button></div>
+</dialog>
+
+<dialog id="textDialog" class="recipe-dialog">
+ <h3 id="textDialogTitle">Neuer Eintrag</h3>
+ <form id="textForm" class="recipe-form">
+  <div class="wide"><label for="textDialogName" id="textDialogLabel">Name</label><input id="textDialogName" required maxlength="120"></div>
+ </form>
+ <div class="recipe-dialog-actions"><button type="button" class="secondary" id="textCancel">Abbrechen</button><button type="submit" form="textForm">Hinzufügen</button></div>
+</dialog>
+<script>
+function filterRecipes(){
+ const q=document.getElementById('search').value.trim().toLocaleLowerCase('de');
+ document.querySelectorAll('#recipeGrid .recipe').forEach(card=>{
+  card.style.display=card.dataset.search.toLocaleLowerCase('de').includes(q)||card.innerText.toLocaleLowerCase('de').includes(q)?'flex':'none';
+ });
+}
+document.getElementById('search').addEventListener('input',filterRecipes);
+</script>
+
+<script>
+(function(){
+ const STORE='ernaehrungsplan_editor_v2';
+ const CLOUD=!!(window.google&&google.script&&google.script.run);
+ let cloudReady=false, saveTimer=null, pollTimer=null, lastServerStamp=0, applyingRemote=false, saveInFlight=false;
+ const $=id=>document.getElementById(id);
+ const today=()=>new Date().toISOString().slice(0,10);
+ let state={names:[],personIds:[],goal:6,waterGoals:{},weekOrders:{},logs:{},weights:{},activeWater:0,activeFood:0,activeWeight:0};
+ let editMode=false;
+ function normalizeState(){if(!Array.isArray(state.names))state.names=[];state.names=state.names.map((n,i)=>String(n||('Person '+(i+1))));if(!Array.isArray(state.personIds))state.personIds=[];if(!state.logs||typeof state.logs!=='object')state.logs={};if(!state.weights||typeof state.weights!=='object')state.weights={};if(!state.weekOrders||typeof state.weekOrders!=='object')state.weekOrders={};Object.values(state.logs).forEach(l=>{if(!Array.isArray(l.water))l.water=[];if(!Array.isArray(l.foods))l.foods=[];while(l.water.length<state.names.length)l.water.push([]);while(l.foods.length<state.names.length)l.foods.push([])});const max=Math.max(0,state.names.length-1);state.activeWater=Math.min(max,Math.max(0,Number(state.activeWater)||0));state.activeFood=Math.min(max,Math.max(0,Number(state.activeFood)||0));state.activeWeight=Math.min(max,Math.max(0,Number(state.activeWeight)||0));state.goal=Math.max(1,Math.min(20,Number(state.goal)||6));}
+ function load(){try{const s=JSON.parse(localStorage.getItem(STORE)||'null');if(s)state={...state,...s};}catch(e){}normalizeState();}
+ function snapshot(){return {state:state,html:document.querySelector('main').innerHTML};}
+ function save(){normalizeState();localStorage.setItem(STORE,JSON.stringify(state));if(applyingRemote)return;if(CLOUD&&cloudReady){$('saveStatus').textContent='Änderung wird synchronisiert …';if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=null;pushCloud();},700);}else if(!CLOUD){$('saveStatus').textContent='Nur lokal gespeichert – bitte oben „Sync einrichten“ antippen.';}}
+ function pushCloud(){if(!CLOUD||!cloudReady||saveInFlight)return;saveInFlight=true;const payload=snapshot();google.script.run.withSuccessHandler(r=>{saveInFlight=false;lastServerStamp=r.updatedAt||Date.now();$('saveStatus').textContent='☁ Gemeinsam gespeichert · '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});}).withFailureHandler(e=>{saveInFlight=false;$('saveStatus').textContent='Cloud-Speicherung fehlgeschlagen: '+(e&&e.message?e.message:'Verbindung prüfen');}).saveDataset(payload,lastServerStamp);}
+ function applyCloud(data){if(!data||!data.payload)return;applyingRemote=true;try{state={...state,...(data.payload.state||{})};normalizeState();lastServerStamp=data.updatedAt||0;localStorage.setItem(STORE,JSON.stringify(state));/* Wichtig: Den main-Bereich nicht durch Server-HTML ersetzen. Sonst gehen die zuvor registrierten Ereignis-Listener der Eingabefelder und Schaltflächen verloren. */namesToUI();refresh();setEditable();}finally{applyingRemote=false;}}
+ function pullCloud(initial){if(!CLOUD)return;google.script.run.withSuccessHandler(data=>{if(data&&data.payload){if(initial||(!saveTimer&&!saveInFlight&&data.updatedAt>lastServerStamp)){applyCloud(data);$('saveStatus').textContent='☁ Mit gemeinsamer Google-Tabelle verbunden · '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});}}else if(initial){cloudReady=true;pushCloud();}if(initial){cloudReady=true;if(pollTimer)clearInterval(pollTimer);pollTimer=setInterval(()=>{if(!saveTimer&&!saveInFlight)pullCloud(false);},10000);}}).withFailureHandler(e=>{$('saveStatus').textContent='Cloud nicht erreichbar: '+(e&&e.message?e.message:'Berechtigung oder Internet prüfen');}).getDataset();}
+ function dateKey(){return $('logDate').value||today()}
+ function log(){const k=dateKey();if(!state.logs[k])state.logs[k]={water:[],foods:[]};for(let i=0;i<state.names.length;i++){if(!Array.isArray(state.logs[k].water[i]))state.logs[k].water[i]=[];if(!Array.isArray(state.logs[k].foods[i]))state.logs[k].foods[i]=[]}return state.logs[k]}
+ function waterPersonKey(index){return String(state.personIds[index]||state.names[index]||('person-'+index));}
+ function waterGoalFor(index){const key=waterPersonKey(index);const value=Number(state.waterGoals[key]);return Math.max(1,Math.min(20,Number.isFinite(value)&&value>0?value:(Number(state.goal)||6)));}
+ function namesToUI(){normalizeState();$('waterGoal').value=waterGoalFor(state.activeWater);const label=document.querySelector('label[for="waterGoal"]');if(label)label.textContent='Wasserziel pro Tag (Gläser) – '+(state.names[state.activeWater]||'ausgewählte Person');}
+ function renderTabs(target,active,onSelect){
+  const host=$(target);if(!host)return;host.innerHTML='';
+  const profileSelect=$('nutritionPerson');
+  const profiles=Array.isArray(window.nutritionProfiles)&&window.nutritionProfiles.length?window.nutritionProfiles:null;
+  const names=profiles?profiles.map(p=>String(p.name||'Unbenannt')):state.names;
+  const currentId=profileSelect?.value;
+  names.forEach((name,i)=>{
+   const person=profiles?profiles[i]:null;
+   const isActive=person?person.id===currentId:i===active;
+   const b=document.createElement('button');b.type='button';b.className='person-tab'+(isActive?' selected':'');
+   const label=document.createElement('span');label.className='person-tab-name';label.textContent=String(name||('Person '+(i+1)));label.style.display='inline-block';label.style.visibility='visible';label.style.opacity='1';
+   b.appendChild(label);
+   const stateLabel=document.createElement('span');stateLabel.className='person-tab-state';stateLabel.textContent=isActive?'✓ Ausgewählt':'Zum Auswählen anklicken';
+   b.appendChild(stateLabel);
+   b.setAttribute('aria-pressed',isActive?'true':'false');
+   b.onclick=()=>{
+    if(person&&profileSelect){profileSelect.value=person.id;window.selectedNutritionPersonId=person.id;profileSelect.dispatchEvent(new Event('change'));}
+    else onSelect(i);
+   };
+   host.appendChild(b);
+  });
+ }
+ function renderWater(){
+  renderTabs('waterPersonTabs',state.activeWater,i=>{state.activeWater=i;renderWater()});
+  const data=log().water[state.activeWater];const goal=waterGoalFor(state.activeWater);
+  $('waterGoal').value=goal;const waterLabel=document.querySelector('label[for="waterGoal"]');if(waterLabel)waterLabel.textContent='Wasserziel pro Tag (Gläser) – '+(state.names[state.activeWater]||'ausgewählte Person');
+  $('waterTracker').innerHTML='';
+  const row=document.createElement('div');row.className='water-row';
+  for(let i=0;i<goal;i++){const b=document.createElement('button');b.type='button';b.className='water-cup'+(data[i]?' done':'');b.textContent=data[i]?'✓':'○';b.title='Glas '+(i+1);b.setAttribute('aria-label','Glas '+(i+1));b.onclick=()=>{data[i]=!data[i];save();renderWater()};row.appendChild(b)}
+  $('waterTracker').appendChild(row);
+  const count=data.filter(Boolean).length;const p=document.createElement('p');p.innerHTML='<b>'+count+' von '+goal+' Gläsern</b> · '+(count>=goal?'Tagesziel erreicht!':'Noch '+(goal-count)+' Glas/Gläser bis zum Ziel');$('waterTracker').appendChild(p);
+ }
+ function renderFood(){
+  renderTabs('foodPersonTabs',state.activeFood,i=>{state.activeFood=i;renderFood()});
+  const list=log().foods[state.activeFood];$('foodTracker').innerHTML='';
+  list.forEach((item,i)=>{const row=document.createElement('div');row.className='food-row';
+   const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!item.done;cb.title='Als gegessen markieren';cb.onchange=()=>{item.done=cb.checked;save()};
+   const input=document.createElement('input');input.type='text';input.value=item.text||'';input.placeholder='z. B. Frühstück, Mittagessen …';input.onchange=()=>{item.text=input.value;save()};
+   const del=document.createElement('button');del.type='button';del.textContent='×';del.title='Eintrag löschen';del.onclick=()=>{list.splice(i,1);save();renderFood()};
+   row.append(cb,input,del);$('foodTracker').appendChild(row);
+  });
+  if(!list.length){const p=document.createElement('p');p.className='small-note';p.textContent='Noch keine Mahlzeiten eingetragen. Über „Essen / Mahlzeit eintragen“ kannst du beginnen.';$('foodTracker').appendChild(p)}
+ }
+
+ function weekDates(dateStr){
+  const d=new Date(dateStr+'T12:00:00');const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);
+  return Array.from({length:7},(_,i)=>{const x=new Date(d);x.setDate(d.getDate()+i);return x.toISOString().slice(0,10)});
+ }
+ function weightMap(person){return state.weights[String(person)]||(state.weights[String(person)]={})}
+ function weightDateKey(){return $('weightDate')?.value||dateKey()}
+ function renderWeight(){
+  renderTabs('weightPersonTabs',state.activeWeight,i=>{state.activeWeight=i;renderWeight()});
+  const date=weightDateKey(), map=weightMap(state.activeWeight), entry=map[date];
+  $('weightValue').value=entry?.value??'';$('bloodPressureSys').value=entry?.systolic??'';$('bloodPressureDia').value=entry?.diastolic??'';$('pulseValue').value=entry?.pulse??'';$('weightNote').value=entry?.note||'';
+  const entries=Object.entries(map).filter(([d,v])=>v&&v.value!=null&&Number.isFinite(Number(v.value))).sort((a,b)=>a[0].localeCompare(b[0]));
+  $('weightHistory').innerHTML=Object.keys(map).length?'<b>Letzte Messungen</b><ul class="weight-history">'+Object.entries(map).sort((a,b)=>a[0].localeCompare(b[0])).slice(-8).reverse().map(([d,v])=>'<li>'+new Date(d+'T12:00:00').toLocaleDateString('de-DE')+': '+(v.value!=null?'<b>'+Number(v.value).toLocaleString('de-DE',{maximumFractionDigits:1})+' kg</b>':'')+(v.systolic!=null?' · Blutdruck '+v.systolic+'/'+v.diastolic+' mmHg':'')+(v.pulse!=null?' · Puls '+v.pulse+'/min':'')+(v.note?' – '+escapeHtml(v.note):'')+'</li>').join('')+'</ul>':'Noch keine Messwerte gespeichert.';
+  renderChart(entries);
+  renderWeekly();
+  if(typeof window.renderProfileTargets==='function')window.renderProfileTargets();
+ }
+ function escapeHtml(str){return String(str).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function renderChart(entries){
+  const el=$('weightChart');if(!entries.length){el.textContent='Sobald du mehrere Messungen einträgst, erscheint hier deine Gewichtskurve.';return}
+  const vals=entries.map(x=>Number(x[1].value)),min=Math.min(...vals)-1,max=Math.max(...vals)+1,range=Math.max(1,max-min);
+  const W=520,H=220,L=48,R=16,T=18,B=38;
+  const pts=entries.map(([d,v],i)=>({x:L+(entries.length===1?(W-L-R)/2:i*(W-L-R)/(entries.length-1)),y:T+(max-Number(v.value))*(H-T-B)/range,d,v:Number(v.value)}));
+  const grid=[0,.25,.5,.75,1].map(t=>{const y=T+t*(H-T-B),v=max-t*range;return `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#dfe7da"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#657164">${v.toFixed(1)}</text>`}).join('');
+  const path=pts.map((p,i)=>(i?'L':'M')+p.x+','+p.y).join(' ');
+  el.innerHTML=`<svg class="weight-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewichtskurve in Kilogramm">${grid}<path d="${path}" fill="none" stroke="#548d38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#548d38"><title>${p.d}: ${p.v} kg</title></circle>`).join('')}${pts.filter((p,i)=>i===0||i===pts.length-1||i%Math.ceil(pts.length/5)===0).map(p=>`<text x="${p.x}" y="${H-12}" text-anchor="middle" font-size="10" fill="#657164">${p.d.slice(5).replace('-','.')}</text>`).join('')}</svg>`;
+ }
+ function renderWeekly(){
+  const dates=weekDates(dateKey()),first=dates[0],last=dates[6];
+  $('weekRange').textContent='Montag, '+new Date(first+'T12:00:00').toLocaleDateString('de-DE')+' bis Sonntag, '+new Date(last+'T12:00:00').toLocaleDateString('de-DE');
+  const person=state.activeWeight, w=weightMap(person), vals=dates.filter(d=>w[d]).map(d=>({d,v:Number(w[d].value)}));
+  let glasses=0,waterDays=0,mealCount=0;
+  dates.forEach(d=>{const l=state.logs[d];if(!l)return;const cups=(l.water?.[person]||[]).filter(Boolean).length;glasses+=cups;if(cups>=Number(state.goal||6))waterDays++;mealCount+=(l.foods?.[person]||[]).filter(x=>x.done&&x.text.trim()).length;});
+  const delta=vals.length>=2?vals[vals.length-1].v-vals[0].v:null;
+  $('weeklyBalance').innerHTML=
+   `<div class="balance-line"><span>Wasser insgesamt</span><strong>${glasses} Gläser</strong></div>`+
+   `<div class="balance-line"><span>Tagesziel erreicht</span><strong>${waterDays} von 7 Tagen</strong></div>`+
+   `<div class="balance-line"><span>Abgehakte Mahlzeiten</span><strong>${mealCount}</strong></div>`+
+   `<div class="balance-line"><span>Gewichtsmessungen</span><strong>${vals.length}</strong></div>`+
+   `<div class="balance-line"><span>Gewichtsveränderung (erste–letzte Messung)</span><strong>${delta===null?'Noch zu wenige Daten':(delta>0?'+':'')+delta.toLocaleString('de-DE',{maximumFractionDigits:1})+' kg'}</strong></div>`;
+ }
+
+ function syncProfiles(people){
+  const next=Array.isArray(people)?people:[];
+  const oldIds=Array.isArray(state.personIds)?state.personIds:[];
+  const oldNames=Array.isArray(state.names)?state.names:[];
+  const newIds=next.map(p=>String(p.id)),newNames=next.map(p=>String(p.name));
+  const indices=newIds.map(id=>oldIds.indexOf(id));
+  Object.values(state.logs||{}).forEach(l=>{
+   ['water','foods'].forEach(k=>{const arr=Array.isArray(l[k])?l[k]:[];l[k]=indices.map((oldIndex,i)=>oldIndex>=0?(arr[oldIndex]||[]):[]);});
+  });
+  const oldWeights=state.weights||{},newWeights={};
+  next.forEach((p,i)=>{const oldIndex=indices[i];const key=oldIndex>=0?String(oldIndex):String(i);if(oldWeights[key])newWeights[String(i)]=oldWeights[key];});
+  const oldWaterGoals=state.waterGoals||{},newWaterGoals={};
+  next.forEach((p,i)=>{const oldIndex=indices[i];const oldId=oldIndex>=0?oldIds[oldIndex]:null;const legacyKey=oldIndex>=0?(oldId||oldNames[oldIndex]):null;const value=(oldId&&oldWaterGoals[oldId]!==undefined)?oldWaterGoals[oldId]:(legacyKey&&oldWaterGoals[legacyKey]!==undefined?oldWaterGoals[legacyKey]:null);if(value!==null)newWaterGoals[newIds[i]]=value;});
+  state.waterGoals=newWaterGoals;state.weights=newWeights;state.names=newNames;state.personIds=newIds;
+  state.activeWater=Math.max(0,newIds.indexOf(oldIds[state.activeWater]));state.activeFood=Math.max(0,newIds.indexOf(oldIds[state.activeFood]));state.activeWeight=Math.max(0,newIds.indexOf(oldIds[state.activeWeight]));
+  normalizeState();save();refresh();
+ }
+ window.addEventListener('nutritionProfilesChanged',e=>syncProfiles(e.detail||[]));
+ window.addEventListener('nutritionPersonSelected',e=>{
+  const id=String(e.detail?.id||'');
+  const index=state.personIds.indexOf(id);
+  if(index<0)return;
+  state.activeWater=state.activeFood=state.activeWeight=index;
+  applyWeekOrder();setEditable();save();refresh();
+ });
+ function refresh(){renderWater();renderFood();renderWeight()}
+ function weekPersonKey(){return String(state.personIds[state.activeWater]||state.names[state.activeWater]||('person-'+state.activeWater));}
+ function weekCards(){const grid=document.querySelector('#woche .grid');return grid?Array.from(grid.querySelectorAll(':scope > .day')):[];}
+ function applyWeekOrder(){
+  const grid=document.querySelector('#woche .grid');if(!grid)return;
+  const cards=weekCards();if(cards.length!==7)return;
+  cards.forEach((card,i)=>{if(!card.dataset.weekDay)card.dataset.weekDay=String(i)});
+  const defaults=cards.map(card=>Number(card.dataset.weekDay)),saved=state.weekOrders[weekPersonKey()];
+  const order=Array.isArray(saved)?saved.filter(n=>Number.isInteger(n)&&defaults.includes(n)):defaults;
+  const complete=[...order,...defaults.filter(n=>!order.includes(n))];
+  const byId=new Map(cards.map(card=>[Number(card.dataset.weekDay),card]));
+  complete.forEach(n=>{const card=byId.get(n);if(card)grid.appendChild(card)});
+ }
+ function moveWeekDay(from,to){
+  const cards=weekCards();const order=cards.map(card=>Number(card.dataset.weekDay));
+  const item=order.splice(from,1)[0];order.splice(to,0,item);state.weekOrders[weekPersonKey()]=order;save();
+  const grid=document.querySelector('#woche .grid'),byId=new Map(cards.map(card=>[Number(card.dataset.weekDay),card]));
+  order.forEach(n=>{const card=byId.get(n);if(card)grid.appendChild(card)});setEditable();
+ }
+ function setEditable(){
+  document.querySelectorAll('#recipeGrid .recipe').forEach(card=>{if(typeof attachRecipeActions==='function')attachRecipeActions(card)});
+  const weekGrid=document.querySelector('#woche .grid');
+  if(weekGrid){
+   const days=Array.from(weekGrid.querySelectorAll(':scope > .day'));
+   days.forEach((card,index)=>{
+    if(!card.dataset.weekDay)card.dataset.weekDay=String(index);
+    let tools=card.querySelector(':scope > .week-order-tools');
+    if(!tools){tools=document.createElement('div');tools.className='week-order-tools';card.appendChild(tools)}
+    tools.innerHTML='';
+    if(editMode){
+     const up=document.createElement('button');up.type='button';up.className='secondary';up.textContent='↑';up.title='Tag nach oben verschieben';up.disabled=index===0;
+     up.onclick=()=>{if(index>0)moveWeekDay(index,index-1)};
+     const down=document.createElement('button');down.type='button';down.className='secondary';down.textContent='↓';down.title='Tag nach unten verschieben';down.disabled=index===days.length-1;
+     down.onclick=()=>{if(index<days.length-1)moveWeekDay(index,index+1)};
+     tools.append(up,down);
+    }
+    tools.hidden=!editMode;
+   });
+  }
+  document.body.classList.toggle('editing',editMode);
+  document.querySelectorAll('main .card').forEach(card=>{
+   card.querySelectorAll('h2,h3,p,li,b,strong,summary,span').forEach(el=>{if(!el.closest('#personalTools'))el.dataset.editable='true';});
+   let del=card.querySelector(':scope > .delete-card');
+   if(!del){del=document.createElement('button');del.type='button';del.className='delete-card';del.textContent='Löschen';del.onclick=()=>{if(confirm('Diese Karte wirklich löschen?')){card.remove();savePage()}};card.appendChild(del)}
+  });
+  document.querySelectorAll('main [data-editable="true"]').forEach(el=>el.contentEditable=editMode?'true':'false');
+  $('editToggle').textContent=editMode?'Bearbeitung beenden':'Inhalte bearbeiten';
+  $('editToggle').classList.toggle('active',editMode);$('editHint').hidden=!editMode;
+ }
+ function savePage(){localStorage.setItem(STORE+'_html',document.querySelector('main').innerHTML);save()}
+ function migrateLabels(){
+  const map=[[/Turbo-Stoffwechseltag/g,'Kohlenhydrate-Tag'],[/Turbo-Tag(en)?/g,'Kohlenhydrate-Tag$1'],[/Vital-Tag/g,'Mixed-Tag'],[/Schlank-Tag/g,'Eiweiß-Tag'],[/\bMix-Tag/g,'Mixed-Tag']];
+  let changed=false;const w=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT);
+  while(w.nextNode()){const n=w.currentNode;let t=n.nodeValue;map.forEach(([a,b])=>{t=t.replace(a,b)});if(t!==n.nodeValue){n.nodeValue=t;changed=true}}
+  if(changed)localStorage.setItem(STORE+'_html',document.querySelector('main').innerHTML);
+ }
+ function restorePage(){
+  const saved=localStorage.getItem(STORE+'_html');
+  if(saved){
+    const manager=document.querySelector('.person-manager');
+    const managerHtml=manager?manager.outerHTML:'';
+    document.querySelector('main').innerHTML=saved;
+    const personal=document.getElementById('personalTools');
+    if(personal && !personal.querySelector('.person-manager') && managerHtml){
+      const p=personal.querySelector('p');
+      if(p)p.insertAdjacentHTML('afterend',managerHtml);else personal.insertAdjacentHTML('afterbegin',managerHtml);
+    }
+  }
+}
+ function newCard(target,title,body){
+  const card=document.createElement('article');card.className='card';card.innerHTML='<h3></h3><p></p>';
+  card.querySelector('h3').textContent=title;card.querySelector('p').textContent=body;
+  const grid=target==='recipe'?$('recipeGrid'):target==='meal'?document.querySelector('#tage .grid'):null;
+  if(grid)grid.prepend(card);else{$('grundlagen').appendChild(card)}
+  editMode=true;setEditable();savePage();
+ }
+ load();restorePage();migrateLabels();applyWeekOrder();const weekHeading=document.querySelector('#woche h2');if(weekHeading)weekHeading.textContent='Der Wochenrhythmus';namesToUI();$('logDate').value=today();
+ function updatePersonName(index){
+  const field=$('person'+(index+1)+'Name');
+  state.names[index]=field.value.trim()||('Person '+(index+1));
+  renderTabs('waterPersonTabs',state.activeWater,i=>{state.activeWater=i;renderWater()});
+  renderTabs('foodPersonTabs',state.activeFood,i=>{state.activeFood=i;renderFood()});
+  renderTabs('weightPersonTabs',state.activeWeight,i=>{state.activeWeight=i;renderWeight()});
+  save();
+ }
+
+ $('waterGoal').onchange=()=>{const key=waterPersonKey(state.activeWater);state.waterGoals[key]=Math.max(1,Math.min(20,Number($('waterGoal').value)||6));save();renderWater()};
+ $('logDate').onchange=refresh;
+
+ $('weightDate').value=dateKey();
+ $('weightDate').onchange=renderWeight;
+ $('saveWeight').onclick=()=>{
+  const rawWeight=$('weightValue').value,rawSys=$('bloodPressureSys').value,rawDia=$('bloodPressureDia').value,rawPulse=$('pulseValue').value;
+  const value=rawWeight===''?null:Number(rawWeight),systolic=rawSys===''?null:Number(rawSys),diastolic=rawDia===''?null:Number(rawDia),pulse=rawPulse===''?null:Number(rawPulse);
+  if(value===null&&systolic===null&&diastolic===null&&pulse===null){alert('Bitte mindestens einen Messwert eingeben.');return}
+  if(value!==null&&(!Number.isFinite(value)||value<20||value>400)){alert('Bitte ein gültiges Gewicht zwischen 20 und 400 kg eingeben.');return}
+  if((systolic===null)!==(diastolic===null)){alert('Bitte beide Blutdruckwerte (systolisch und diastolisch) eingeben.');return}
+  if(systolic!==null&&(!Number.isFinite(systolic)||systolic<50||systolic>260||!Number.isFinite(diastolic)||diastolic<30||diastolic>160)){alert('Bitte plausible Blutdruckwerte eingeben.');return}
+  if(pulse!==null&&(!Number.isFinite(pulse)||pulse<30||pulse>220)){alert('Bitte einen Puls zwischen 30 und 220 eingeben.');return}
+  const entry={note:$('weightNote').value.trim()};if(value!==null)entry.value=value;if(systolic!==null){entry.systolic=systolic;entry.diastolic=diastolic}if(pulse!==null)entry.pulse=pulse;
+  weightMap(state.activeWeight)[weightDateKey()]=entry;save();renderWeight();
+ };
+ $('deleteWeight').onclick=()=>{delete weightMap(state.activeWeight)[weightDateKey()];save();renderWeight()};
+ $('editToggle').onclick=()=>{editMode=!editMode;setEditable();if(!editMode)savePage()};
+ let editingRecipeCard=null;
+ function recipeField(card,selector){const el=card.querySelector(selector);return el?el.textContent.trim():''}
+ function attachRecipeActions(card){
+  if(!card.classList.contains('recipe')||card.querySelector('.recipe-actions'))return;
+  const actions=document.createElement('div');actions.className='recipe-actions';
+  const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='Bearbeiten';edit.addEventListener('click',()=>openRecipeEditor(card));
+  const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='Rezept löschen';del.addEventListener('click',()=>{const name=recipeField(card,'h3')||'dieses Rezept';if(confirm('„'+name+'“ wirklich löschen?')){card.remove();savePage();filterRecipes()}});
+  actions.append(edit,del);card.appendChild(actions);
+ }
+ function openRecipeEditor(card=null){
+  editingRecipeCard=card;const d=$('recipeDialog');$('recipeDialogTitle').textContent=card?'Rezept bearbeiten':'Neues Rezept hinzufügen';
+  $('recipeName').value=card?recipeField(card,'h3'):'';
+  const meta=card?.querySelector('.meta')?.textContent||'';const servings=meta.match(/(\d+)/);$('recipeServings').value=servings?servings[1]:2;
+  $('recipeKcal').value=card?.dataset.kcal||'';$('recipeProtein').value=card?.dataset.protein||'';
+  const p=card?.querySelector('p');$('recipeIngredients').value=p?p.textContent.replace(/^Zutaten:\s*/i,''):'';
+  const detail=card?.querySelector('details');$('recipeSteps').value=detail?.querySelector('p')?.textContent||'';
+  d.showModal();
+ }
+ function saveRecipeFromForm(e){
+  e.preventDefault();const name=$('recipeName').value.trim(),ingredients=$('recipeIngredients').value.trim(),steps=$('recipeSteps').value.trim();
+  if(!name||!ingredients||!steps){alert('Bitte Name, Zutaten und Zubereitung ausfüllen.');return}
+  const servings=Math.max(1,Number($('recipeServings').value)||1),kcal=$('recipeKcal').value,protein=$('recipeProtein').value;
+  let card=editingRecipeCard;
+  if(!card){card=document.createElement('article');card.className='card recipe';$('recipeGrid').prepend(card)}
+  card.replaceChildren();card.dataset.kcal=kcal;card.dataset.protein=protein;card.dataset.search=(name+' '+ingredients).toLocaleLowerCase('de');
+  const h=document.createElement('h3');h.textContent=name;card.appendChild(h);
+  const meta=document.createElement('div');meta.className='meta';meta.textContent=servings+' Portion'+(servings===1?'':'en');card.appendChild(meta);
+  const p=document.createElement('p');const b=document.createElement('b');b.textContent='Zutaten: ';p.append(b,document.createTextNode(ingredients));card.appendChild(p);
+  const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Zubereitung anzeigen';const step=document.createElement('p');step.textContent=steps;details.append(summary,step);card.appendChild(details);
+  if(kcal||protein){const n=document.createElement('p');n.className='meta';n.textContent='Pro Portion: '+(kcal?kcal+' kcal':'Kalorien nicht angegeben')+' · '+(protein?protein+' g Eiweiß':'Eiweiß nicht angegeben');card.appendChild(n)}
+  attachRecipeActions(card);$('recipeDialog').close();savePage();filterRecipes();
+ }
+ document.querySelectorAll('#recipeGrid .recipe').forEach(attachRecipeActions);
+ $('recipeForm').addEventListener('submit',saveRecipeFromForm);
+ $('recipeCancel').addEventListener('click',()=>$('recipeDialog').close());
+ $('addRecipe').onclick=()=>openRecipeEditor();
+ let textDialogCb=null;
+ function askText(title,label,cb){textDialogCb=cb;$('textDialogTitle').textContent=title;$('textDialogLabel').textContent=label;$('textDialogName').value='';$('textDialog').showModal();setTimeout(()=>$('textDialogName').focus(),40)}
+ $('textForm').addEventListener('submit',e=>{e.preventDefault();const v=$('textDialogName').value.trim();$('textDialog').close();const cb=textDialogCb;textDialogCb=null;if(v&&cb)cb(v)});
+ $('textCancel').addEventListener('click',()=>{textDialogCb=null;$('textDialog').close()});
+ $('addMealIdea').onclick=()=>askText('Mahlzeitenidee hinzufügen','Name der Mahlzeitenidee',t=>newCard('meal',t,'Zutaten und Hinweise hier eintragen …'));
+ $('addTextCard').onclick=()=>askText('Eigenen Abschnitt hinzufügen','Überschrift des neuen Abschnitts',t=>newCard('other',t,'Hier deinen eigenen Text eintragen …'));
+ 
+ $('addFood').onclick=()=>{log().foods[state.activeFood].push({text:'',done:false});save();renderFood()};
+ $('exportData').onclick=()=>{savePage();const payload={state,html:document.querySelector('main').innerHTML};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ernaehrungsplan-sicherung.json';a.click();URL.revokeObjectURL(a.href)};
+ $('importData').onclick=()=>$('importFile').click();
+ $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.state)state=d.state;if(d.html)document.querySelector('main').innerHTML=d.html;namesToUI();save();refresh();setEditable();alert('Sicherung wurde importiert.')}catch(err){alert('Die Datei konnte nicht gelesen werden.')}};
+ document.addEventListener('input',e=>{if(editMode&&e.target.isContentEditable)savePage()});
+ document.addEventListener('focusout',e=>{if(editMode&&e.target.isContentEditable)savePage()});
+ // Suchfeld bleibt auch nach Änderungen an Rezeptkarten funktionsfähig.
+ if(state.names.length){try{refresh()}catch(err){console.warn('Anzeige konnte nicht aktualisiert werden:',err)}}
+ setEditable();
+ if(CLOUD){$('saveStatus').textContent='Verbinde mit Google Sheets …';pullCloud(true);}else{$('saveStatus').textContent='Lokaler Modus. Für gemeinsame Synchronisierung diese Seite über die Apps-Script-Web-App öffnen.';}
+})();
+</script>
+
+<script>
+(function(){
+ const $=id=>document.getElementById(id); if(!$('nutritionPerson')) return;
+ let db={people:[{id:'p1',name:'Person 1',age:0,sex:'male',height:0,weight:0,goal:'abnehmen',activity:'normal'},{id:'p2',name:'Person 2',age:0,sex:'female',height:0,weight:0,goal:'abnehmen',activity:'normal'}],meals:[],activities:[],activity:{}};
+ let parts=[]; let stream=null; const today=()=>new Date().toISOString().slice(0,10); $('nutritionDate').value=today();
+ const run=()=>window.google&&google.script&&google.script.run;
+ function status(t){$('nutritionStatus').textContent=t}
+ function selected(){return db.people.find(p=>p.id===$('nutritionPerson').value)||db.people[0]}
+ function protein(p){const kg=Number(p.weight)||0;return Math.round(kg*(p.goal==='muskelaufbau'?1.6:p.goal==='abnehmen'?1.6:1.2))}
+ function calorieNeeds(p){const w=+p.weight||0,h=+p.height||0,a=+p.age||0;if(!w||!h||!a)return 0;const bmr=10*w+6.25*h-5*a+(p.sex==='female'?-161:5);const factor={wenig:1.2,normal:1.45,viel:1.65,sport:1.8}[p.activity||'normal']||1.45;return Math.round(bmr*factor+(p.goal==='abnehmen'?-300:p.goal==='muskelaufbau'?200:0))}
+ function fiberTarget(){return 30}
+ function renderPeople(){
+  const s=$('nutritionPerson');
+  if(!s || !$('personCount') || !$('removePersonProfile')){status('Personenverwaltung konnte nicht geladen werden. Bitte die neue Index.html in Apps Script aktualisieren.');return}
+  const old=s.value;
+  const actualCount=Array.isArray(db.people)?db.people.length:0;$('personCount').textContent=actualCount+' '+(actualCount===1?'Person':'Personen');
+  $('removePersonProfile').disabled=db.people.length===0;
+  s.innerHTML='';db.people.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;s.append(o)});if(db.people.some(p=>p.id===old))s.value=old;else if(db.people.length)s.value=db.people[0].id;
+  const cs=$('calculatorPerson');if(cs){cs.innerHTML='';db.people.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;cs.append(o)});cs.value=s.value;}
+  const chooser=$('personChooser');if(chooser){
+   chooser.innerHTML=db.people.map(p=>`<button type="button" class="person-choice ${p.id===s.value?'active':''}" data-person="${esc(p.id)}">
+    <div class="pc-name" style="display:block!important;visibility:visible!important;opacity:1!important;font-size:17px!important;font-weight:800!important;line-height:1.35!important">${esc(p.name||'Unbenannt')}</div>
+    <div class="pc-meta" style="display:block!important;visibility:visible!important;opacity:1!important">${Number(p.age)||'—'} Jahre · ${Number(p.height)||'—'} cm · ${Number(p.weight)||'—'} kg</div>
+    <div class="pc-meta" style="display:block!important;visibility:visible!important;opacity:1!important">Ziel: ${esc(p.goal||'—')} · Aktivität: ${esc(p.activity||'—')}</div>
+    <div class="pc-selected" style="display:block!important;visibility:visible!important;opacity:1!important">${p.id===s.value?'✓ Aktuell ausgewählt':'Zum Auswählen anklicken'}</div>
+   </button>`).join('');
+   chooser.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>{s.value=b.dataset.person;if(cs)cs.value=b.dataset.person;window.selectedNutritionPersonId=s.value;s.dispatchEvent(new Event('change'));renderPeople();});
+  }
+  window.nutritionProfiles=db.people.map(p=>({id:p.id,name:p.name}));
+  window.selectedNutritionPersonId=s.value;
+  window.dispatchEvent(new CustomEvent('nutritionProfilesChanged',{detail:window.nutritionProfiles}));
+  renderPeopleSelection();renderProfile();renderDaily();renderFamilyCompare();
+ }
+ function renderPeopleSelection(){const s=$('nutritionPerson'),chooser=$('personChooser');if(!s||!chooser)return;chooser.querySelectorAll('[data-person]').forEach(b=>b.classList.toggle('active',b.dataset.person===s.value))}
+ function renderFamilyCompare(){
+  const wrap=$('comparePeople'),out=$('familyCompareResults');if(!wrap||!out)return;
+  const hasExistingSelection=wrap.dataset.selectionInitialized==='true';
+  const previous=new Set(Array.from(wrap.querySelectorAll('input:checked')).map(x=>x.value));
+  const selectedIds=hasExistingSelection?previous:new Set(db.people.map(p=>p.id));
+  wrap.innerHTML=`<div class="compare-actions" style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="compareSelectAll">Alle auswählen</button><button type="button" class="secondary" id="compareSelectNone">Auswahl aufheben</button></div>`+db.people.map(p=>`<label class="compare-check"><input type="checkbox" value="${esc(p.id)}" ${selectedIds.has(p.id)?'checked':''}><span><strong class="compare-person-name" style="display:block!important;visibility:visible!important;opacity:1!important;color:#263326!important">${esc(p.name)}</strong><small>${Number(p.age)||'—'} Jahre · ${Number(p.height)||'—'} cm · ${Number(p.weight)||'—'} kg</small><small>${esc(p.goal||'')} · ${esc(p.activity||'')}</small></span></label>`).join('');
+  wrap.dataset.selectionInitialized='true';
+  wrap.querySelectorAll('input[type=checkbox]').forEach(x=>x.addEventListener('change',()=>renderFamilyCompareResults()));
+  $('compareSelectAll')?.addEventListener('click',()=>{wrap.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=true);renderFamilyCompareResults()});
+  $('compareSelectNone')?.addEventListener('click',()=>{wrap.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);renderFamilyCompareResults()});
+  const date=$('compareDate');if(date&&!date.value)date.value=$('nutritionDate')?.value||today();
+  renderFamilyCompareResults();
+ }
+ function renderFamilyCompareResults(){
+  const wrap=$('comparePeople'),out=$('familyCompareResults');if(!wrap||!out)return;
+  const ids=Array.from(wrap.querySelectorAll('input:checked')).map(x=>x.value),day=$('compareDate')?.value||today();
+  if(!ids.length){out.innerHTML='<p>Keine Person ausgewählt. Wähle oben mindestens ein Familienmitglied aus.</p>';return}
+  const rows=ids.map(id=>{const p=db.people.find(x=>x.id===id);if(!p)return null;const meals=db.meals.filter(m=>m.personId===id&&m.date===day);const t=totals(meals.flatMap(m=>m.items||[]));const active=(db.activities||[]).filter(a=>a.personId===id&&a.date===day).reduce((n,a)=>n+activityKcal(a,p),0);return {name:p.name,kcal:Math.round(t.kcal),protein:t.protein.toFixed(1),carbs:t.carbs.toFixed(1),fat:t.fat.toFixed(1),fiber:t.fiber.toFixed(1),active}}).filter(Boolean);
+  out.innerHTML=`<div class="compare-selected-summary">Ausgewählt: ${rows.map(r=>`<strong>${esc(r.name)}</strong>`).join(' · ')}</div><table class="family-compare-table"><thead><tr><th>Person</th><th>Kalorien</th><th>Eiweiß</th><th>Kohlenhydrate</th><th>Fett</th><th>Ballaststoffe</th><th>Aktivität*</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.name)}</strong></td><td>${r.kcal} kcal</td><td>${r.protein} g</td><td>${r.carbs} g</td><td>${r.fat} g</td><td>${r.fiber} g</td><td>≈ ${r.active} kcal</td></tr>`).join('')}</tbody></table><p class="small-note">* Geschätzter zusätzlicher Aktivitätsverbrauch. Die Werte beziehen sich auf das ausgewählte Datum.</p>`;
+ }
+ window.renderProfileTargets=function(){return renderProfileTargets()};
+ function renderProfile(){renderProfileTargets()}
+ function renderProfileTargets(){const p=selected();if(!p)return;const kcal=calorieNeeds(p),pt=protein(p);const c=$('calorieTarget'),pr=$('proteinTarget');if(c)c.textContent=kcal?'Dynamisches Kalorienziel für '+p.name+': ca. '+kcal+' kcal pro Tag.':'Für ein Kalorienziel bitte Alter, Größe und Gewicht in der Personenverwaltung ergänzen.';if(pr)pr.textContent='Eiweißvorschlag für '+p.name+': '+pt+' g pro Tag (Orientierungswert).'}
+ function saveDb(){
+  try{localStorage.setItem('nutrition_v1_local',JSON.stringify(db))}catch(e){}
+  if(!run()){status('Lokal gespeichert. Für die gemeinsame Synchronisierung bitte die aktualisierte Apps-Script-Web-App verwenden.');return}
+  status('Speichere …');
+  google.script.run.withSuccessHandler(()=>status('☁ Ernährungsdaten gespeichert')).withFailureHandler(e=>status('Speichern fehlgeschlagen: '+(e.message||e))).saveNutritionData(db)
+}
+ function loadDb(){
+  try{const local=JSON.parse(localStorage.getItem('nutrition_v1_local')||'null');if(local&&Array.isArray(local.people))db=local}catch(e){}
+  db.activities=Array.isArray(db.activities)?db.activities:[];
+  if(!run()){renderPeople();status('Lokal gespeichert. Für gemeinsame Synchronisierung bitte die Apps-Script-Web-App verwenden.');return}
+  google.script.run.withSuccessHandler(d=>{if(d&&Array.isArray(d.people)&&d.people.length){db=d;try{localStorage.setItem('nutrition_v1_local',JSON.stringify(db))}catch(e){}}db.people=Array.isArray(db.people)?db.people:[];db.meals=Array.isArray(db.meals)?db.meals:[];db.activities=Array.isArray(db.activities)?db.activities:[];renderPeople();status('☁ Ernährungsdaten geladen')}).withFailureHandler(e=>{renderPeople();status('Laden fehlgeschlagen: '+(e.message||e))}).getNutritionData()
+}
+ function totals(a){return a.reduce((t,x)=>{const f=(Number(x.amount)||0)/100;t.kcal+=f*(Number(x.kcal)||0);t.protein+=f*(Number(x.protein)||0);t.carbs+=f*(Number(x.carbs)||0);t.fat+=f*(Number(x.fat)||0);t.fiber+=f*(Number(x.fiber)||0);return t},{kcal:0,protein:0,carbs:0,fat:0,fiber:0})}
+ function renderParts(){const el=$('mealComponents');if(!parts.length){el.textContent='Noch keine Zutaten hinzugefügt.';$('mealTotals').textContent='0 kcal · 0 g Eiweiß';return}el.innerHTML=parts.map((x,i)=>`<div class="balance-line"><span>${esc(x.name)} · ${x.amount} g</span><strong>${Math.round(x.amount*x.kcal/100)} kcal · ${(x.amount*x.protein/100).toFixed(1)} g EW <button class="secondary" data-del="${i}" type="button">×</button></strong></div>`).join('');const t=totals(parts);$('mealTotals').textContent=`${Math.round(t.kcal)} kcal · ${t.protein.toFixed(1)} g Eiweiß · ${t.carbs.toFixed(1)} g KH · ${t.fat.toFixed(1)} g Fett · ${t.fiber.toFixed(1)} g Ballaststoffe`;el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{parts.splice(Number(b.dataset.del),1);renderParts()})}
+ function renderDaily(){const p=selected();if(!p)return;const day=$('nutritionDate').value||today(),items=db.meals.filter(m=>m.personId===p.id&&m.date===day);const t=totals(items.flatMap(m=>m.items)),target=calorieNeeds(p),active=(db.activities||[]).filter(a=>a.personId===p.id&&a.date===day).reduce((s,a)=>s+activityKcal(a,p),0),remaining=target?target+active-Math.round(t.kcal):0;$('nutritionDaily').innerHTML=`<div class="balance-line"><span>Kalorien</span><strong>${Math.round(t.kcal)} / ${target?target+active:'—'} kcal</strong></div><div class="balance-line"><span>Grundziel</span><strong>${target||'—'} kcal</strong></div><div class="balance-line"><span>Zusätzliche Aktivitätskalorien (geschätzt)</span><strong>+ ${active} kcal</strong></div><div class="balance-line"><span>Eiweiß</span><strong>${t.protein.toFixed(1)} / ${protein(p)} g</strong></div><div class="balance-line"><span>Kohlenhydrate</span><strong>${t.carbs.toFixed(1)} g</strong></div><div class="balance-line"><span>Fett</span><strong>${t.fat.toFixed(1)} g</strong></div><div class="balance-line"><span>Ballaststoffe</span><strong>${t.fiber.toFixed(1)} / ${fiberTarget()} g</strong></div><div class="balance-line"><span>${remaining>=0?'Noch verfügbar':'Über Ziel'}</span><strong>${Math.abs(remaining)} kcal</strong></div>`+items.map(m=>`<p>${esc(m.name)} – ${Math.round(totals(m.items).kcal)} kcal</p>`).join('');renderAnalytics(p);renderActivities()}
+ function renderAnalytics(p){const end=new Date(($('nutritionDate').value||today())+'T12:00:00');const ds=Array.from({length:7},(_,i)=>{const d=new Date(end);d.setDate(end.getDate()-6+i);return d.toISOString().slice(0,10)});const daily=ds.map(d=>totals(db.meals.filter(m=>m.personId===p.id&&m.date===d).flatMap(m=>m.items)).kcal);const logged=daily.filter(v=>v>0).length;let streak=0;for(let i=6;i>=0&&daily[i]>0;i--)streak++;const avg=Math.round(daily.reduce((a,b)=>a+b,0)/7);$('nutritionAnalytics').innerHTML=`<div class="balance-line"><span>Erfasste Tage</span><strong>${logged}/7</strong></div><div class="balance-line"><span>Ø Kalorien pro Tag</span><strong>${avg} kcal</strong></div><div class="balance-line"><span>Aktuelle Serie</span><strong>${streak} Tage</strong></div><p>${logged>=5?'Stark! Du dokumentierst konsequent.':logged?'Guter Anfang – jeder Eintrag bringt mehr Überblick.':'Starte heute mit einem ersten Eintrag. Kleine Schritte zählen!'}</p>`}
+ function activityMet(type,intensity){
+  const base={'Radfahren':{leicht:4,mittel:6.8,intensiv:10},'Gehen':{leicht:2.8,mittel:3.5,intensiv:4.8},'Joggen':{leicht:6,mittel:8,intensiv:10},'Krafttraining':{leicht:3,mittel:5,intensiv:6},'Schwimmen':{leicht:5.5,mittel:7,intensiv:9},'Hausarbeit / Garten':{leicht:2.5,mittel:4,intensiv:5.5},'Körperlich anstrengende Arbeit':{leicht:3,mittel:4.5,intensiv:6},'Sonstiges':{leicht:3,mittel:4,intensiv:6}};
+  return (base[type]||base['Sonstiges'])[intensity]||4;
+ }
+ function activityKcal(a,p){const met=activityMet(a.type,a.intensity),kg=Number(p.weight)||0;return kg?Math.round(Math.max(0,met-1)*3.5*kg/200*a.minutes):0}
+ function renderActivities(){
+  const p=selected(),d=$('nutritionDate').value||today(),list=(db.activities||[]).filter(a=>a.personId===p.id&&a.date===d);
+  const total=list.reduce((s,a)=>s+activityKcal(a,p),0);
+  $('activityList').innerHTML=list.length?list.map(a=>`<div class="balance-line"><span>${esc(a.name||a.type)} · ${a.minutes} Min. · ${esc(a.intensity)}${a.distance?` · ${a.distance} km`:''}</span><strong>≈ ${activityKcal(a,p)} kcal <button class="secondary" type="button" data-activity-del="${a.id}">×</button></strong></div>`).join(''):`Noch keine Aktivität für diesen Tag erfasst.`;
+  $('activityList').innerHTML+=`<div class="balance-line"><span>Zusätzlicher Aktivitätsverbrauch (geschätzt)</span><strong>≈ ${total} kcal</strong></div>`;
+  $('activityList').querySelectorAll('[data-activity-del]').forEach(b=>b.onclick=()=>{db.activities=db.activities.filter(a=>a.id!==b.dataset.activityDel);saveDb();renderActivities();renderDaily()});
+ }
+ $('saveActivity').onclick=()=>{
+  const p=selected(),d=$('nutritionDate').value||today(),type=$('activityType').value,name=$('activityCustom').value.trim()||type,minutes=Number($('activityMinutes').value);
+  if(!minutes||minutes<1||minutes>1440){alert('Bitte eine Dauer zwischen 1 und 1.440 Minuten eingeben.');return}
+  db.activities=Array.isArray(db.activities)?db.activities:[];
+  const a={id:'a'+Date.now(),personId:p.id,date:d,type,name,minutes,intensity:$('activityIntensity').value,steps:Number($('activitySteps').value)||0,distance:Number($('activityDistance').value)||0,source:'manual'};
+  db.activities.push(a);saveDb();renderActivities();renderDaily();$('activityCustom').value='';status('Aktivität für '+p.name+' gespeichert.');
+ };
+ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+ $('nutritionPerson').onchange=()=>{const id=$('nutritionPerson').value;window.selectedNutritionPersonId=id;if($('calculatorPerson'))$('calculatorPerson').value=id;renderPeopleSelection();renderProfile();renderDaily();renderActivities();renderFamilyCompareResults();window.dispatchEvent(new CustomEvent('nutritionPersonSelected',{detail:{id}}));}; $('nutritionPerson').addEventListener('change',renderDaily);$('nutritionDate').onchange=()=>{renderDaily();renderActivities();if($('compareDate'))$('compareDate').value=$('nutritionDate').value;renderFamilyCompareResults()};if($('compareDate'))$('compareDate').onchange=renderFamilyCompareResults;
+
+ const addBtn=$('addPersonProfile'),removeBtn=$('removePersonProfile'),nameField=$('newPersonName');
+ if(addBtn&&removeBtn&&nameField){
+  const detailBox=$('newPersonDetails');
+  nameField.addEventListener('input',()=>{if(detailBox)detailBox.style.display=nameField.value.trim()?'grid':'none'});
+  addBtn.addEventListener('click',e=>{
+   e.preventDefault();
+   try{
+    const n=nameField.value.trim();
+    if(!n){status('Bitte zuerst einen Namen eingeben.');nameField.focus();return}
+    db.people=Array.isArray(db.people)?db.people:[];
+    if(db.people.some(p=>String(p.name||'').trim().toLocaleLowerCase('de')===n.toLocaleLowerCase('de'))){status('Dieser Name ist bereits vorhanden.');nameField.focus();return}
+    const age=Number($('newPersonAge')?.value),height=Number($('newPersonHeight')?.value),weight=Number($('newPersonWeight')?.value);
+    if(!Number.isFinite(age)||age<1||age>120){status('Bitte ein gültiges Alter zwischen 1 und 120 Jahren eingeben.');$('newPersonAge')?.focus();return}
+    if(!Number.isFinite(height)||height<50||height>250){status('Bitte eine gültige Körpergröße zwischen 50 und 250 cm eingeben.');$('newPersonHeight')?.focus();return}
+    if(!Number.isFinite(weight)||weight<2||weight>500){status('Bitte ein gültiges Gewicht zwischen 2 und 500 kg eingeben.');$('newPersonWeight')?.focus();return}
+    const person={id:'p'+Date.now()+'_'+Math.random().toString(36).slice(2,7),name:n,age,sex:$('newPersonSex')?.value||'male',height,weight,goal:$('newPersonGoal')?.value||'halten',activity:$('newPersonActivity')?.value||'normal'};
+    db.people.push(person);
+    // Persist the new profile immediately before refreshing other page sections.
+    try{localStorage.setItem('nutrition_v1_local',JSON.stringify(db))}catch(storageError){status('Browser-Speicher nicht verfügbar: '+storageError.message);}
+    const selector=$('nutritionPerson');
+    if(selector){selector.innerHTML='';db.people.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;selector.appendChild(o)});selector.value=person.id;}
+    if($('calculatorPerson')){$('calculatorPerson').innerHTML='';db.people.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;$('calculatorPerson').appendChild(o)});$('calculatorPerson').value=person.id;}
+    try{renderPeople();if(selector)selector.value=person.id;if($('calculatorPerson'))$('calculatorPerson').value=person.id;renderPeopleSelection();renderProfile();renderDaily();renderActivities();renderFamilyCompare();}
+    catch(renderError){console.error('Profil wurde gespeichert, Anzeige konnte nicht vollständig aktualisiert werden:',renderError);}
+    saveDb();
+    const summary=$('personCreatedSummary');
+    if(summary){summary.hidden=false;summary.innerHTML=`<h4>✓ ${esc(n)} wurde angelegt</h4><p>Alter: ${age} Jahre · Größe: ${height} cm · Gewicht: ${weight} kg</p><p>Ziel: ${esc(person.goal)} · Aktivität: ${esc(person.activity)}</p><p><strong>Persönliche Richtwerte:</strong> ca. ${calorieNeeds(person)||'—'} kcal und ${protein(person)} g Eiweiß pro Tag.</p><p>Das Profil ist ausgewählt.</p>`;}
+    nameField.value='';['newPersonAge','newPersonHeight','newPersonWeight'].forEach(id=>{if($(id))$(id).value=''});if(detailBox)detailBox.style.display='none';
+    status(n+' wurde hinzugefügt. Das Profil ist jetzt ausgewählt.');
+   }catch(err){console.error('Fehler beim Hinzufügen einer Person:',err);status('Person konnte nicht hinzugefügt werden: '+(err.message||err));alert('Person konnte nicht hinzugefügt werden. Bitte prüfe die Eingaben.\n\n'+(err.message||err));}
+  });
+  nameField.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addBtn.click()}});
+  removeBtn.addEventListener('click',()=>{
+   const p=selected();
+   if(!p){alert('Bitte zuerst eine Person auswählen.');return}
+   if(db.people.length===1){alert('Mindestens ein Personenprofil muss vorhanden bleiben. Lege zuerst ein anderes Profil an, bevor du dieses löschst.');return}
+   if(!confirm('Person '+p.name+' und alle zugehörigen Ernährungsdaten wirklich löschen?'))return;
+   db.people=db.people.filter(x=>x.id!==p.id);db.meals=db.meals.filter(x=>x.personId!==p.id);db.activities=(db.activities||[]).filter(x=>x.personId!==p.id);
+   try{localStorage.setItem('nutrition_v1_local',JSON.stringify(db))}catch(e){}
+   renderPeople();saveDb();
+  });
+ }else{status('Personenverwaltung fehlt. Bitte die aktuelle Index.html in Apps Script einspielen.')}
+ $('addFoodItem').onclick=()=>{const name=$('foodName').value.trim(),amount=Number($('foodAmount').value);if(!name||!amount){alert('Bitte Lebensmittel und Menge eingeben.');return}parts.push({name,amount,kcal:Number($('foodKcal').value)||0,protein:Number($('foodProtein').value)||0,carbs:Number($('foodCarbs').value)||0,fat:Number($('foodFat').value)||0,fiber:Number($('foodFiber').value)||0});renderParts();$('foodName').value=''};
+ $('clearMeal').onclick=()=>{parts=[];renderParts()};$('saveMeal').onclick=()=>{if(!parts.length){alert('Bitte zuerst Zutaten hinzufügen.');return}db.meals.push({id:'m'+Date.now(),personId:selected().id,date:$('nutritionDate').value||today(),name:$('mealName').value||'Mahlzeit',items:parts.map(x=>({...x}))});parts=[];renderParts();renderDaily();renderFamilyCompareResults();saveDb()};
+ $('lookupBarcode').onclick=()=>{const code=$('barcodeInput').value.trim();if(!/^\\d{8,14}$/.test(code)){alert('Bitte eine gültige EAN mit 8 bis 14 Ziffern eingeben.');return}status('Suche Produkt …');google.script.run.withSuccessHandler(r=>{if(!r||!r.found){$('barcodeResult').textContent='Produkt nicht gefunden. Bitte Nährwerte manuell eingeben.';return}$('foodName').value=r.name;$('foodKcal').value=r.kcal;$('foodProtein').value=r.protein;$('foodCarbs').value=r.carbs;$('foodFat').value=r.fat;$('foodFiber').value=r.fiber||0;$('barcodeResult').textContent=r.name+' – Werte pro 100 g übernommen.'}).withFailureHandler(e=>$('barcodeResult').textContent='Fehler: '+(e.message||e)).lookupFoodBarcode(code)};
+ $('startScanner').onclick=async()=>{if(!('BarcodeDetector'in window)){alert('Dieser Browser unterstützt den integrierten Barcode-Scanner nicht. Bitte Barcode-Nummer eingeben.');return}try{const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('barcodeVideo');v.srcObject=stream;v.style.display='block';await v.play();const scan=async()=>{if(!stream)return;const codes=await detector.detect(v);if(codes.length){$('barcodeInput').value=codes[0].rawValue;stream.getTracks().forEach(t=>t.stop());stream=null;v.style.display='none';$('lookupBarcode').click();return}requestAnimationFrame(scan)};scan()}catch(e){alert('Kamera konnte nicht geöffnet werden: '+e.message)}};
+ $('analyzePhoto').onclick=async()=>{const f=$('mealPhoto').files[0];if(!f){alert('Bitte zuerst ein Foto auswählen.');return}if(f.size>8*1024*1024){alert('Bitte ein Foto unter 8 MB verwenden.');return} $('photoResult').textContent='Foto wird analysiert …';const reader=new FileReader();reader.onload=()=>{google.script.run.withSuccessHandler(r=>{if(!r||!r.items){$('photoResult').textContent='Keine verwertbare Analyse erhalten.';return}parts=parts.concat(r.items);renderParts();$('photoResult').textContent='Erkannte Zutaten wurden als Schätzung übernommen. Mengen und Nährwerte bitte prüfen.'}).withFailureHandler(e=>$('photoResult').textContent='Fotoanalyse nicht verfügbar: '+(e.message||e)).analyzeMealPhoto(reader.result)};reader.readAsDataURL(f)};
+
+ /* ===== Meine Mahlzeiten (aus Samsung Health-Screenshots) ===== */
+ const SLOT_ORDER={'Frühstück':0,'Morgensnack':1,'Mittagessen':2,'Nachmittagssnack':3,'Abendessen':4,'Abendsnack':5};
+ const MY_DAYS=[
+  {label:'Tag 1',meals:[
+   ['Frühstück',583,'Apfel Quark Pfannkuchen, Kaffee mit Milch und Zucker'],
+   ['Mittagessen',406,'Rührei, Lauchzwiebeln, Lachsschinken (Aldi), Hähnchen Innenfilet (Aldi)'],
+   ['Abendessen',262,'Magerquark (Aldi), Bio Joghurt Pur (Aldi), Mandeln (Aldi), Hähnchen Innenfilet (Aldi)'],
+   ['Morgensnack',124,'Hähnchen Innenfilet (Aldi)'],
+   ['Abendsnack',258,'Magerquark (Aldi), Mandeln (Aldi)']]},
+  {label:'Tag 2',meals:[
+   ['Frühstück',345,'Kaffee mit Milch und Zucker, Schwarzbrot, Schmelzkäse Sahne (Milkana), 3 Sorten Pfeffer (Bresso)'],
+   ['Mittagessen',297,'Ofenkartoffel (Schale gegessen), Sour Cream (Milram)'],
+   ['Abendessen',276,'Knäckebrot (13 g) (Wasa), 3 Sorten Pfeffer (Bresso), Schmelzkäse Sahne (Milkana)'],
+   ['Morgensnack',469,'Whey Protein Schoko (Aldi), Milch 3,5 % (Aldi), Schwarzbrot, Schmelzkäse Sahne (Milkana)'],
+   ['Nachmittagssnack',343,'Rinderhackfleisch (Aldi), Schwarzbrot']]},
+  {label:'Tag 3',macros:{eiweiss:165.8,kh:78.4,fett:70.1},meals:[
+   ['Frühstück',468,'Milch 3,5 % (Aldi), Ei, Gemahlene Mandeln (Gut & Günstig), Whey Protein Drink Vanille (Aldi), Erdbeeren, Kaffee mit Milch und Zucker'],
+   ['Mittagessen',219,'Thunfischfilet in Eigenem Saft (Penny Markt), Deutscher Gouda (Ja!), Rote Paprika, Zucchini, Kaffee mit Milch und Zucker'],
+   ['Abendessen',494,'Thunfischfilet in Eigenem Saft (Penny Markt), Deutscher Gouda (Ja!), Rote Paprika, Zucchini, Hähnchenbrustfilet, Weizen (Krombacher)'],
+   ['Morgensnack',605,'Whey Protein Schoko (Aldi), Milch 3,5 % (Aldi), Ei, Gemahlene Mandeln (Gut & Günstig), Whey Protein Drink Vanille (Aldi), Rinderhackfleisch']]},
+  {label:'Tag 4 (10.02.2018)',macros:{eiweiss:46.5,kh:109.1,fett:49},meals:[
+   ['Frühstück',664,'Roggenbrötchen (Kamps), Schmelzkäse Sahne (Milkana), Jalapeno (Buko)'],
+   ['Mittagessen',169,'Wölkchen Klassische Schokolade (Dr. Oetker)'],
+   ['Abendessen',234,'Gehacktes Gemischt (Aldi)']]},
+  {label:'Tag 5',macros:{eiweiss:128.9,kh:139.5,fett:58.1},meals:[
+   ['Frühstück',497,'Kaffee mit Milch und Zucker, Schwarzbrot, Rosa und Schwarzer Pfeffer (Buko), Rührei'],
+   ['Mittagessen',816,'Vollkornnudeln (Buitoni), Gouda, Parmesan (gerieben), Rinder-Filetsteak (Aldi), Milch 3,5 % (Aldi)'],
+   ['Abendessen',330,'Magerquark (Aldi), Feinste Nussvariationen (Clarky\'s), Whey Protein Drink Vanille (Aldi)']]},
+  {label:'Tag 6',meals:[
+   ['Frühstück',347,'Kaffee mit Milch und Zucker, Rührei, Lachsschinken (Aldi)'],
+   ['Mittagessen',507,'Gekochter Blumenkohl (fettfrei gekocht), Gouda Jung (Aldi), Rinderhackfleisch (Aldi)'],
+   ['Abendessen',258,'Gemischter Salat, Thunfisch in Eigenem Saft (K-Classic)'],
+   ['Nachmittagssnack',121,'Rinderhackfleisch (Aldi)'],
+   ['Abendsnack',186,'Magerquark (Aldi), Joghurt Pur (Aldi Bio), Waldhonig (Goldland)']]},
+  {label:'Tag 7',meals:[
+   ['Frühstück',480,'Kaffee mit Milch und Zucker, Roggenbrötchen, Kochschinken (Aldi), Kräuterquark (Milfina), Rosa und Schwarzer Pfeffer (Buko)'],
+   ['Mittagessen',696,'Kap Seehecht Filets (Aldi), Reis (gekocht), Vollkornnudeln (Buitoni), Kaffee mit Milch und Zucker, Roggenbrötchen, Schwarzbrot, Rote Paprika, Rosa und Schwarzer Pfeffer (Buko)'],
+   ['Abendessen',258,'Gemischter Salat, Thunfisch in Eigenem Saft (K-Classic)'],
+   ['Abendsnack',414,'Joghurt Pur (Aldi Bio), Magerquark (Aldi), Waldhonig (Goldland), Whey Protein Drink Vanille (Aldi), Feinste Nussvariationen (Clarky\'s)']]},
+  {label:'Tag 8',meals:[
+   ['Frühstück',701,'Kaffee mit Milch und Zucker, Magerquark (Aldi), Whey Protein Drink Vanille (Aldi), Basis Müsli 5-Kornmix (Aldi Bio), Waldhonig (Goldland), Schwarzbrot, Jalapeno (Buko), Bio Joghurt Pur (Aldi)'],
+   ['Mittagessen',696,'Riesengarnelenschwänze (Ristic), Vollkornnudeln (Buitoni), Parmesan (gerieben), Natives Olivenöl Extra (Aldi)'],
+   ['Abendessen',347,'Ei (ganz), Frischkäse-Fass (Aldi), Whey Protein Drink Vanille (Aldi), Whey Protein Schoko (Aldi), Milch 3,5 % (Aldi)'],
+   ['Morgensnack',111,'Roggenvollkornbrot, Fleischwurst (Aldi)']]},
+  {label:'Tag 9',macros:{eiweiss:183.6,kh:142,fett:57.7},meals:[
+   ['Frühstück',814,'Bio Joghurt Pur (Aldi), Magerquark (Aldi), Whey Protein Drink Vanille (Aldi), Waldhonig (Goldland), Basismüsli (Aldi), Milch 3,5 % (Aldi), Kaffee mit Milch und Zucker, Roggenbrot, Salami (Aldi)'],
+   ['Mittagessen',379,'Wildreis (gekocht), Putenbrustfilet (Aldi), Kaisergemüse (Aldi), Putenschnitzel (Aldi)'],
+   ['Abendessen',352,'Rührei, Putenbrustfilet (Aldi)'],
+   ['Nachmittagssnack',305,'Whey Protein Schoko (Aldi), Milch 3,5 % (Aldi)']]},
+  {label:'Tag 10',macros:{eiweiss:128.9,kh:192.6,fett:62.8},meals:[
+   ['Frühstück',425,'Magerquark (Aldi), Leinsamen geschrotet (DM), Joghurt Pur (Bio), Haferflocken (Kölln), Banane, Kaffee mit Milch und Zucker'],
+   ['Mittagessen',615,'Kartoffeln (Schale, gesalzen, gekocht), Putenschnitzel (Aldi), Kräuterquark (Aldi)'],
+   ['Abendessen',548,'Filetierte Bratheringe (Appel), Kartoffeln (Schale, gesalzen, gekocht)'],
+   ['Morgensnack',103,'Roggenvollkornbrot, Jalapeno (Buko)'],
+   ['Abendsnack',186,'Schwarzbrot, Jalapeno (Buko)']]}
+ ];
+ const fmtDe=(n,d=0)=>Number(n).toLocaleString('de-DE',{maximumFractionDigits:d});
+ const daySum=d=>d.meals.reduce((s,m)=>s+m[1],0);
+ function myMealItem(d,m){
+  const share=d.macros?m[1]/daySum(d):0,r=v=>Math.round(v*10)/10;
+  return {name:m[0]+': '+(m[2].length>70?m[2].slice(0,67)+'…':m[2]),amount:100,kcal:m[1],
+   protein:d.macros?r(d.macros.eiweiss*share):0,carbs:d.macros?r(d.macros.kh*share):0,fat:d.macros?r(d.macros.fett*share):0,fiber:0};
+ }
+ function myMealsStatus(t){const el=$('myMealsStatus');if(el)el.textContent=t}
+ function addMyMeals(dayIdx,mealIdx){
+  const person=selected();if(!person){alert('Bitte zuerst eine Person anlegen oder auswählen.');return}
+  const d=MY_DAYS[dayIdx],list=mealIdx==null?d.meals:[d.meals[mealIdx]],date=$('nutritionDate').value||today();
+  list.forEach((m,i)=>{const it=myMealItem(d,m);db.meals.push({id:'m'+Date.now()+'_'+i,personId:person.id,date,name:it.name,items:[it]})});
+  renderDaily();if(typeof renderFamilyCompareResults==='function')renderFamilyCompareResults();saveDb();
+  const kcal=list.reduce((s,m)=>s+m[1],0);
+  myMealsStatus('✓ '+(list.length===1?'Mahlzeit':list.length+' Mahlzeiten')+' ('+fmtDe(kcal)+' kcal) für '+person.name+' am '+new Date(date+'T12:00:00').toLocaleDateString('de-DE')+' eingetragen.');
+ }
+ function renderMyMeals(){
+  const q=($('myMealsSearch').value||'').trim().toLocaleLowerCase('de');let html='';
+  MY_DAYS.forEach((d,di)=>{
+   const shown=d.meals.map((m,mi)=>({m,mi})).filter(x=>!q||(x.m[0]+' '+x.m[2]).toLocaleLowerCase('de').includes(q)).sort((a,b)=>SLOT_ORDER[a.m[0]]-SLOT_ORDER[b.m[0]]);
+   if(!shown.length)return;
+   const macro=d.macros?' · '+fmtDe(d.macros.eiweiss,1)+' g Eiweiß · '+fmtDe(d.macros.kh,1)+' g KH · '+fmtDe(d.macros.fett,1)+' g Fett':'';
+   html+='<details class="my-day"'+(q?' open':'')+'><summary>'+esc(d.label)+' · '+fmtDe(daySum(d))+' kcal'+macro+'</summary>'+
+    shown.map(x=>'<div class="my-meal"><div><span class="tag">'+esc(x.m[0])+'</span> <strong>'+fmtDe(x.m[1])+' kcal</strong><div class="small-note">'+esc(x.m[2])+'</div></div>'+
+     '<div class="my-meal-actions"><button type="button" data-act="add" data-d="'+di+'" data-m="'+x.mi+'">Eintragen</button><button class="secondary" type="button" data-act="load" data-d="'+di+'" data-m="'+x.mi+'">In Mahlzeit laden</button></div></div>').join('')+
+    '<div class="editor-actions"><button type="button" data-act="day" data-d="'+di+'">Ganzen Tag eintragen</button></div></details>';
+  });
+  $('myMealsList').innerHTML=html||'<p class="small-note">Keine passende Mahlzeit gefunden.</p>';
+ }
+ (function initMyMeals(){
+  const old=$('myMealsCard');if(old)old.remove();
+  const daily=$('nutritionDaily'),anchor=daily&&daily.closest('.card');if(!anchor)return;
+  const card=document.createElement('div');card.className='card';card.id='myMealsCard';card.style.marginTop='14px';
+  card.innerHTML='<h3>5. Meine Mahlzeiten (aus Samsung Health)</h3>'+
+   '<p class="small-note">10 Tage aus deinem Essenstagebuch. „Eintragen“ übernimmt die Mahlzeit für die oben gewählte Person und das gewählte Datum in die Tagesbilanz. Die Kalorien stammen je Mahlzeit aus Samsung Health. Eiweiß, Kohlenhydrate und Fett lagen nur als Tageswerte vor (Tag 3, 4, 5, 9, 10) und werden dort anteilig nach Kalorien auf die Mahlzeiten verteilt – bei den übrigen Tagen zählen nur Kalorien.</p>'+
+   '<div class="editor-field" style="max-width:420px"><label for="myMealsSearch">Suchen (z. B. Magerquark, Pute, Nudeln)</label><input id="myMealsSearch" type="search" placeholder="Lebensmittel oder Mahlzeit …"></div>'+
+   '<div id="myMealsStatus" class="small-note" aria-live="polite" style="margin:8px 0;font-weight:700;color:#35532b"></div><div id="myMealsList"></div>';
+  anchor.parentNode.insertBefore(card,anchor);
+  $('myMealsSearch').addEventListener('input',renderMyMeals);
+  $('myMealsList').addEventListener('click',e=>{
+   const b=e.target.closest('button[data-act]');if(!b)return;
+   const di=Number(b.dataset.d),mi=b.dataset.m===undefined?null:Number(b.dataset.m),act=b.dataset.act;
+   if(act==='add')addMyMeals(di,mi);
+   else if(act==='day')addMyMeals(di,null);
+   else if(act==='load'){const it=myMealItem(MY_DAYS[di],MY_DAYS[di].meals[mi]);parts.push(it);$('mealName').value=MY_DAYS[di].meals[mi][0];renderParts();myMealsStatus('✓ Zu „4. Mahlzeit zusammenstellen“ hinzugefügt – dort kannst du weitere Zutaten ergänzen und speichern.')}
+  });
+  renderMyMeals();
+ })();
+ renderParts();loadDb();
+})();
+</script>
+
+
+</body></html>
