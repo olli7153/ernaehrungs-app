@@ -1,5 +1,5 @@
 // Offline-Cache für die App-Hülle. Bei Änderungen an index.html VERSION erhöhen.
-const VERSION = 'ernaehrung-v1';
+const VERSION = 'ernaehrung-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

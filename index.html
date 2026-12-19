@@ -1117,4 +1117,133 @@ document.getElementById('search').addEventListener('input',filterRecipes);
 </script>
 
 
+<!-- Kachel-Navigation: Startseite mit Themen-Kacheln, jeder Bereich einzeln -->
+<style>
+#appTiles{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:1100px;margin:18px auto 30px;padding:0 var(--pad,16px)}
+@media(min-width:700px){#appTiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}
+@media(min-width:1000px){#appTiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.app-tile{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;background:#fff;border:2px solid #cbdcbe;border-radius:20px;padding:10px;cursor:pointer;font:inherit;color:var(--ink,#263126);box-shadow:0 3px 10px #2030200f;transition:transform .12s,border-color .12s}
+.app-tile:hover,.app-tile:focus-visible{border-color:var(--green,#548d38);transform:translateY(-2px);outline:none}
+.app-tile:active{transform:scale(.97)}
+.app-tile .ti{font-size:clamp(2.2rem,9vw,3.2rem);line-height:1}
+.app-tile .tt{font-weight:800;font-size:clamp(.95rem,3.8vw,1.15rem);line-height:1.2}
+.app-tile .ts{font-size:.78rem;color:var(--muted,#657164);line-height:1.25}
+@media(max-width:380px){.app-tile .ts{display:none}}
+#appViewBar{display:none;position:sticky;top:0;z-index:6;background:#fff;border-bottom:1px solid var(--line,#dfe7da);box-shadow:0 2px 8px #2030200c}
+#appViewBar .bar{display:flex;align-items:center;gap:12px;max-width:1100px;margin:auto;padding:10px var(--pad,16px)}
+#appViewBar button{flex:none;border-radius:12px}
+#appViewBar .vt{font-weight:800;font-size:1.15rem;display:flex;align-items:center;gap:8px;min-width:0}
+body.app-tiles nav{display:none!important}
+body.app-home #appTiles{display:grid}
+body.app-home main{display:none!important}
+body.app-view #appViewBar{display:block}
+body.app-tiles header{padding-top:16px;padding-bottom:16px}body.app-tiles header p{display:none}body.app-tiles header h1{font-size:clamp(1.3rem,5vw,1.9rem);margin:0}
+body.app-view header p{display:none}
+body.app-view header h1{font-size:1.25rem;margin:0}
+body.app-view #personalTools{background:none;border:0;padding:0;margin:0 0 18px}
+body.app-view main .section{margin-top:0}
+#appSettingsExtra{display:none}
+body[data-view="einstellungen"] #appSettingsExtra{display:block}
+body[data-view="wasser"] main [data-v]:not([data-v~="wasser"]){display:none!important}
+body[data-view="essen"] main [data-v]:not([data-v~="essen"]){display:none!important}
+body[data-view="messen"] main [data-v]:not([data-v~="messen"]){display:none!important}
+body[data-view="rechner"] main [data-v]:not([data-v~="rechner"]){display:none!important}
+body[data-view="aktivitaet"] main [data-v]:not([data-v~="aktivitaet"]){display:none!important}
+body[data-view="woche"] main [data-v]:not([data-v~="woche"]){display:none!important}
+body[data-view="tage"] main [data-v]:not([data-v~="tage"]){display:none!important}
+body[data-view="rezepte"] main [data-v]:not([data-v~="rezepte"]){display:none!important}
+body[data-view="grundlagen"] main [data-v]:not([data-v~="grundlagen"]){display:none!important}
+body[data-view="tagebuch"] main [data-v]:not([data-v~="tagebuch"]){display:none!important}
+body[data-view="personen"] main [data-v]:not([data-v~="personen"]){display:none!important}
+body[data-view="einstellungen"] main [data-v]:not([data-v~="einstellungen"]){display:none!important}
+@media print{#appTiles,#appViewBar{display:none!important}body.app-home main{display:block!important}}
+</style>
+<div id="appTiles" role="navigation" aria-label="Bereiche"></div>
+<div id="appViewBar"><div class="bar"><button type="button" class="secondary" id="appBack">← Übersicht</button><div class="vt" id="appViewTitle"></div></div></div>
+<script>
+(function(){
+ const VIEWS=[{"id": "wasser", "icon": "💧", "title": "Wasser", "sub": "Gläser für heute abhaken"}, {"id": "essen", "icon": "🍽️", "title": "Heute gegessen", "sub": "Mahlzeiten eintragen"}, {"id": "messen", "icon": "⚖️", "title": "Gewicht & Messwerte", "sub": "Gewicht, Blutdruck, Verlauf"}, {"id": "rechner", "icon": "🔥", "title": "Kalorien & Eiweiß", "sub": "Foto, Barcode, Rechner"}, {"id": "aktivitaet", "icon": "🚴", "title": "Aktivität", "sub": "Sport & Motivation"}, {"id": "woche", "icon": "📅", "title": "Wochenrhythmus", "sub": "Welcher Tag ist heute?"}, {"id": "tage", "icon": "🥗", "title": "Tagespläne", "sub": "Mahlzeitenideen"}, {"id": "rezepte", "icon": "📖", "title": "Rezepte", "sub": "Rezeptbuch durchsuchen"}, {"id": "grundlagen", "icon": "📚", "title": "Grundlagen", "sub": "Wissen aus dem Buch"}, {"id": "tagebuch", "icon": "✅", "title": "Abhakliste", "sub": "Wochenübersicht"}, {"id": "personen", "icon": "👨‍👩‍👧", "title": "Personen", "sub": "Profile & Vergleich"}, {"id": "einstellungen", "icon": "⚙️", "title": "Einstellungen", "sub": "Bearbeiten, Sicherung, Sync"}];
+ const ALL=VIEWS.map(v=>v.id);
+ const $=id=>document.getElementById(id);
+ const main=document.querySelector('main');
+ // Welche Elemente gehören zu welchem Bereich (Leerzeichen-getrennt)
+ const MAP=[
+  ['#personalTools > h2','personen'],['#personalTools > p:not(#saveStatus)','personen'],
+  ['.person-manager','personen rechner aktivitaet'],
+  ['.person-manager-head','personen'],['#newPersonName',{closest:'.editor-field',v:'personen'}],
+  ['.person-actions','personen'],['#personCreatedSummary','personen'],['.family-compare','personen'],
+  ['#waterGoal',{closest:'.editor-row',v:'wasser essen einstellungen'}],
+  ['#editToggle',{closest:'.editor-actions',v:'einstellungen'}],
+  ['#waterTracker',{closest:'article',v:'wasser'}],
+  ['#foodTracker',{closest:'article',v:'essen'}],
+  ['#weightValue',{closest:'article',v:'messen'}],
+  ['#weightChart',{closest:'article',v:'messen'}],
+  ['#weeklyBalance',{closest:'article',v:'messen'}],
+  ['#woche','woche'],['#tage','tage'],['#rezepte','rezepte'],['#grundlagen','grundlagen'],['#tagebuch','tagebuch'],
+  ['#ernaehrungsrechner','rechner aktivitaet'],
+  ['#ernaehrungsrechner > h2','rechner'],['#ernaehrungsrechner > .lead','rechner'],
+  ['#nutritionDate',{closest:'.card',v:'rechner aktivitaet'}],
+  ['#ernaehrungsrechner > .grid','rechner'],
+  ['#nutritionDaily',{closest:'.card',v:'rechner'}],['#myMealsCard','rechner'],
+  ['#saveActivity',{closest:'.grid',v:'aktivitaet'}],
+ ];
+ function tagAll(){
+  MAP.forEach(([sel,spec])=>{
+   main.querySelectorAll(sel).forEach(el=>{
+    let t=el,v=spec;
+    if(typeof spec==='object'){t=el.closest(spec.closest);v=spec.v;}
+    if(t)t.setAttribute('data-v',v);
+   });
+  });
+  // Tracker-Raster nur in Bereichen zeigen, die eines seiner Kinder brauchen
+  main.querySelectorAll('#personalTools .tracker-grid').forEach(g=>{
+   const vs=new Set();g.querySelectorAll(':scope > [data-v]').forEach(c=>c.dataset.v.split(' ').forEach(x=>vs.add(x)));
+   g.setAttribute('data-v',[...vs].join(' ')||'none');
+  });
+ }
+ function render(){
+  $('appTiles').innerHTML=VIEWS.map(v=>`<button type="button" class="app-tile" data-go="${v.id}"><span class="ti" aria-hidden="true">${v.icon}</span><span class="tt">${v.title}</span><span class="ts">${v.sub}</span></button>`).join('');
+  $('appTiles').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)};
+  $('appBack').onclick=()=>{if(history.state&&history.state.appView)history.back();else go('')};
+ }
+ function show(id,scrollTo){
+  tagAll();
+  const v=VIEWS.find(x=>x.id===id);
+  document.body.classList.toggle('app-home',!v);document.body.classList.toggle('app-view',!!v);
+  if(v){document.body.dataset.view=v.id;$('appViewTitle').innerHTML=`<span aria-hidden="true">${v.icon}</span><span>${v.title}</span>`;document.title=v.title+' · Ernährung';}
+  else{delete document.body.dataset.view;document.title='Ernährungsplan & Rezeptbuch';}
+  // Diagramme etc. nach Sichtbarwerden neu zeichnen lassen
+  window.dispatchEvent(new Event('resize'));
+  if(scrollTo){const el=document.getElementById(scrollTo);if(el){setTimeout(()=>el.scrollIntoView({block:'start'}),30);return}}
+  window.scrollTo(0,0);
+ }
+ function go(id){
+  if(id){history.pushState({appView:id},'','#/'+id);}else{history.pushState({},'',location.pathname+location.search);}
+  show(id);
+ }
+ function fromHash(){
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(h.startsWith('/'))return show(h.slice(1));
+  if(h){const el=document.getElementById(h);if(el&&main.contains(el)){tagAll();const holder=el.closest('[data-v]');const id=holder?holder.dataset.v.split(' ')[0]:'';return show(id,h)}}
+  show('');
+ }
+ // Interne Links (#rezept-…, #woche …) öffnen den passenden Bereich
+ document.addEventListener('click',e=>{
+  const a=e.target.closest('a[href^="#"]');if(!a||a.getAttribute('href')==='#')return;
+  const id=a.getAttribute('href').slice(1);const el=document.getElementById(id);
+  if(el&&main.contains(el)){e.preventDefault();tagAll();const holder=el.closest('[data-v]');const v=holder?holder.dataset.v.split(' ')[0]:'';history.pushState({appView:v},'','#/'+v);show(v,id);}
+ });
+ window.addEventListener('popstate',fromHash);
+ // Einstellungen: Sync-Link zusätzlich im Bereich anbieten
+ const extra=document.createElement('div');extra.id='appSettingsExtra';extra.className='card';extra.style.margin='0 0 14px';
+ extra.innerHTML='<h3>Synchronisierung</h3><p class="small-note">Web-App-URL und Zugangscode für die gemeinsame Google-Tabelle.</p><div class="editor-actions"><button type="button" id="appSyncSetup">⚙ Sync einrichten</button></div>';
+ const pt=$('personalTools');if(pt)pt.parentNode.insertBefore(extra,pt);
+ $('appSyncSetup').onclick=()=>window.appBackendSetup&&appBackendSetup();
+ // Kacheln/Leiste direkt unter dem Kopfbereich einhängen
+ const header=document.querySelector('header');header.after($('appViewBar'));header.after($('appTiles'));
+ document.body.classList.add('app-tiles');
+ render();fromHash();
+})();
+</script>
+
 </body></html>
