@@ -234,6 +234,13 @@ input,select,textarea,img,video,svg{max-width:100%}
 .my-meal-actions{display:flex;gap:6px;flex-wrap:wrap}
 .my-meal-actions button{padding:7px 11px;font-size:.88rem}
 @media print{#myMealsCard{display:none!important}}
+
+.bc-card{border:1px solid var(--line,#dfe7da);border-radius:14px;padding:12px;margin-top:10px;background:#fbfdf9;color:var(--ink,#263126);font-size:.95rem}
+.bc-head{display:flex;gap:10px;align-items:center;margin-bottom:6px}.bc-head img{width:56px;height:56px;object-fit:contain;border-radius:8px;background:#fff}
+.bc-name{font-weight:800;font-size:1.05rem;line-height:1.2}
+.bc-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.bc-chips button{padding:6px 10px;font-size:.85rem}
+.bc-big{font-size:1.6rem;font-weight:800;color:var(--green,#548d38);margin-top:6px}
+.bc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;margin:4px 0}.bc-grid span{display:flex;justify-content:space-between;font-size:.9rem}
 </style>
 </head>
 <body>
@@ -501,7 +508,7 @@ input,select,textarea,img,video,svg{max-width:100%}
  </div>
  <div class="grid">
   <article class="card"><h3>1. Essen fotografieren</h3><p class="small-note">Foto auswählen. Die KI schätzt Lebensmittel und Mengen; bitte vor dem Speichern prüfen.</p><input id="mealPhoto" type="file" accept="image/*" capture="environment"><div class="editor-actions"><button id="analyzePhoto" type="button">Foto analysieren</button></div><div id="photoResult" class="small-note" aria-live="polite"></div></article>
-  <article class="card"><h3>2. Barcode scannen</h3><p class="small-note">Kamera-Zugriff hängt vom Gerät und Browser ab. Alternativ Barcode-Nummer eingeben.</p><div class="editor-field"><label for="barcodeInput">EAN / Barcode</label><input id="barcodeInput" inputmode="numeric" placeholder="z. B. 400..." maxlength="14"></div><div class="editor-actions"><button id="lookupBarcode" type="button">Produkt suchen</button><button class="secondary" id="startScanner" type="button">Kamera öffnen</button></div><div id="barcodeResult" class="small-note"></div><video id="barcodeVideo" playsinline style="display:none;width:100%;max-height:180px;margin-top:8px"></video></article>
+  <article class="card"><h3>2. Barcode scannen</h3><p class="small-note">Barcode mit der Kamera scannen oder Nummer eintippen. Danach Menge eingeben – die Nährwerte werden automatisch berechnet.</p><div class="editor-field"><label for="barcodeInput">EAN / Barcode</label><input id="barcodeInput" inputmode="numeric" placeholder="z. B. 400..." maxlength="14"></div><div class="editor-actions"><button id="lookupBarcode" type="button">Produkt suchen</button><button class="secondary" id="startScanner" type="button">Kamera öffnen</button></div><div id="barcodeResult" class="small-note"></div><video id="barcodeVideo" playsinline style="display:none;width:100%;max-height:180px;margin-top:8px"></video></article>
   <article class="card"><h3>3. Lebensmittel manuell eingeben</h3><div class="editor-field"><label for="foodName">Lebensmittel</label><input id="foodName" placeholder="z. B. Rinderhackfleisch"></div><div class="editor-row"><div class="editor-field"><label for="foodAmount">Menge (g)</label><input id="foodAmount" type="number" min="1" value="100"></div><div class="editor-field"><label for="foodKcal">kcal pro 100 g</label><input id="foodKcal" type="number" min="0" step="0.1"></div><div class="editor-field"><label for="foodProtein">Eiweiß pro 100 g</label><input id="foodProtein" type="number" min="0" step="0.1"></div></div><div class="editor-row"><div class="editor-field"><label for="foodCarbs">Kohlenhydrate / 100 g</label><input id="foodCarbs" type="number" min="0" step="0.1"></div><div class="editor-field"><label for="foodFat">Fett / 100 g</label><input id="foodFat" type="number" min="0" step="0.1"></div><div class="editor-field"><label for="foodFiber">Ballaststoffe / 100 g</label><input id="foodFiber" type="number" min="0" step="0.1"></div></div><div class="editor-actions"><button id="addFoodItem" type="button">Zur Mahlzeit hinzufügen</button></div></article>
   <article class="card"><h3>4. Mahlzeit zusammenstellen</h3><div class="editor-field"><label for="mealName">Name der Mahlzeit</label><input id="mealName" value="Mahlzeit"></div><div id="mealComponents" class="small-note">Noch keine Zutaten hinzugefügt.</div><div id="mealTotals" style="font-weight:800;margin-top:10px">0 kcal · 0 g Eiweiß</div><div class="editor-actions"><button id="saveMeal" type="button">Mahlzeit speichern</button><button class="secondary" id="clearMeal" type="button">Leeren</button></div></article>
  </div>
@@ -1004,8 +1011,90 @@ document.getElementById('search').addEventListener('input',filterRecipes);
  }else{status('Personenverwaltung fehlt. Bitte die aktuelle Index.html in Apps Script einspielen.')}
  $('addFoodItem').onclick=()=>{const name=$('foodName').value.trim(),amount=Number($('foodAmount').value);if(!name||!amount){alert('Bitte Lebensmittel und Menge eingeben.');return}parts.push({name,amount,kcal:Number($('foodKcal').value)||0,protein:Number($('foodProtein').value)||0,carbs:Number($('foodCarbs').value)||0,fat:Number($('foodFat').value)||0,fiber:Number($('foodFiber').value)||0});renderParts();$('foodName').value=''};
  $('clearMeal').onclick=()=>{parts=[];renderParts()};$('saveMeal').onclick=()=>{if(!parts.length){alert('Bitte zuerst Zutaten hinzufügen.');return}db.meals.push({id:'m'+Date.now(),personId:selected().id,date:$('nutritionDate').value||today(),name:$('mealName').value||'Mahlzeit',items:parts.map(x=>({...x}))});parts=[];renderParts();renderDaily();renderFamilyCompareResults();saveDb()};
- $('lookupBarcode').onclick=()=>{const code=$('barcodeInput').value.trim();if(!/^\\d{8,14}$/.test(code)){alert('Bitte eine gültige EAN mit 8 bis 14 Ziffern eingeben.');return}status('Suche Produkt …');google.script.run.withSuccessHandler(r=>{if(!r||!r.found){$('barcodeResult').textContent='Produkt nicht gefunden. Bitte Nährwerte manuell eingeben.';return}$('foodName').value=r.name;$('foodKcal').value=r.kcal;$('foodProtein').value=r.protein;$('foodCarbs').value=r.carbs;$('foodFat').value=r.fat;$('foodFiber').value=r.fiber||0;$('barcodeResult').textContent=r.name+' – Werte pro 100 g übernommen.'}).withFailureHandler(e=>$('barcodeResult').textContent='Fehler: '+(e.message||e)).lookupFoodBarcode(code)};
- $('startScanner').onclick=async()=>{if(!('BarcodeDetector'in window)){alert('Dieser Browser unterstützt den integrierten Barcode-Scanner nicht. Bitte Barcode-Nummer eingeben.');return}try{const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('barcodeVideo');v.srcObject=stream;v.style.display='block';await v.play();const scan=async()=>{if(!stream)return;const codes=await detector.detect(v);if(codes.length){$('barcodeInput').value=codes[0].rawValue;stream.getTracks().forEach(t=>t.stop());stream=null;v.style.display='none';$('lookupBarcode').click();return}requestAnimationFrame(scan)};scan()}catch(e){alert('Kamera konnte nicht geöffnet werden: '+e.message)}};
+ /* Barcode: Produkt über Open Food Facts erkennen, Menge eingeben, direkt zur Tagesbilanz */
+ const BC_RECENT='barcode_recent_v1';let bcProduct=null;
+ function bcNum(v){const n=Number(v);return isFinite(n)?Math.round(n*10)/10:0}
+ function bcFromOFF(code,p){
+  const n=p.nutriments||{};let kcal=n['energy-kcal_100g'];if(kcal==null&&n['energy_100g']!=null)kcal=n['energy_100g']/4.184;if(kcal==null&&n['energy-kj_100g']!=null)kcal=n['energy-kj_100g']/4.184;
+  const name=(p.product_name_de||p.product_name||p.generic_name_de||p.generic_name||'').trim();
+  return {code,name:name||('Produkt '+code),brand:(p.brands||'').split(',')[0].trim(),quantity:p.quantity||'',image:p.image_front_small_url||'',
+   unit:/ml|l\b/i.test(p.quantity||'')&&!/g\b/i.test(p.quantity||'')?'ml':'g',
+   serving:Number(p.serving_quantity)||0,servingLabel:p.serving_size||'',
+   kcal:bcNum(kcal),protein:bcNum(n.proteins_100g),carbs:bcNum(n.carbohydrates_100g),fat:bcNum(n.fat_100g),fiber:bcNum(n.fiber_100g),sugar:bcNum(n.sugars_100g),salt:bcNum(n.salt_100g),
+   complete:kcal!=null};
+ }
+ async function bcFetch(code){
+  const fields='product_name,product_name_de,generic_name,generic_name_de,brands,quantity,serving_quantity,serving_size,image_front_small_url,nutriments';
+  for(const host of ['https://world.openfoodfacts.org','https://de.openfoodfacts.org']){
+   try{const r=await fetch(host+'/api/v2/product/'+encodeURIComponent(code)+'.json?fields='+fields);if(r.status===404)return null;if(!r.ok)continue;const d=await r.json();return d&&d.status===1&&d.product?bcFromOFF(code,d.product):null}catch(e){if(!navigator.onLine)throw new Error('Keine Internetverbindung');}
+  }
+  throw new Error('Produktdatenbank nicht erreichbar');
+ }
+ function bcRecent(){try{return JSON.parse(localStorage.getItem(BC_RECENT)||'[]')}catch(e){return[]}}
+ function bcRemember(p){const list=bcRecent().filter(x=>x.code!==p.code);list.unshift(p);try{localStorage.setItem(BC_RECENT,JSON.stringify(list.slice(0,12)))}catch(e){}renderBcRecent()}
+ function renderBcRecent(){const el=$('bcRecent');if(!el)return;const list=bcRecent();el.innerHTML=list.length?'<div class="small-note" style="margin-top:12px;font-weight:700">Zuletzt gescannt</div><div class="bc-chips">'+list.map((p,i)=>`<button type="button" class="secondary" data-bc="${i}">${esc(p.name)}</button>`).join('')+'</div>':''}
+ function bcItem(){const p=bcProduct,amount=Number($('bcAmount').value)||0;return {name:p.name+(p.brand?' ('+p.brand+')':''),amount,kcal:p.kcal,protein:p.protein,carbs:p.carbs,fat:p.fat,fiber:p.fiber}}
+ function bcCalc(){
+  if(!bcProduct)return;const a=Number($('bcAmount').value)||0,f=a/100,p=bcProduct,u=p.unit;
+  $('bcTotals').innerHTML=a?`<div class="bc-big">${Math.round(p.kcal*f)} kcal</div><div class="bc-grid"><span>Eiweiß<b>${(p.protein*f).toFixed(1)} g</b></span><span>Kohlenhydr.<b>${(p.carbs*f).toFixed(1)} g</b></span><span>Fett<b>${(p.fat*f).toFixed(1)} g</b></span><span>Ballastst.<b>${(p.fiber*f).toFixed(1)} g</b></span></div><div class="small-note">für ${a} ${u}</div>`:'<div class="small-note">Bitte Menge eingeben.</div>';
+ }
+ function showBcProduct(p){
+  bcProduct=p;const u=p.unit;const who=(selected()&&selected().name)||'';
+  const quick=[...(p.serving?[[p.serving,'1 Portion ('+(p.servingLabel||p.serving+' '+u)+')']]:[]),[100,'100 '+u],[50,'50 '+u],[200,'200 '+u]];
+  $('barcodeResult').innerHTML=`<div class="bc-card">
+   <div class="bc-head">${p.image?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<div><div class="bc-name">${esc(p.name)}</div><div class="small-note">${esc([p.brand,p.quantity].filter(Boolean).join(' · '))}</div></div></div>
+   <div class="small-note">Pro 100 ${u}: <b>${p.kcal} kcal</b> · ${p.protein} g Eiweiß · ${p.carbs} g KH · ${p.fat} g Fett · ${p.fiber} g Ballaststoffe</div>
+   ${p.complete?'':'<div class="small-note" style="color:#a15c00">⚠ Für dieses Produkt fehlen Nährwerte in der Datenbank. Bitte unter „3. Lebensmittel manuell eingeben“ ergänzen.</div>'}
+   <div class="editor-field" style="margin-top:10px"><label for="bcAmount">Wie viel hast du gegessen? (${u})</label><input id="bcAmount" type="number" min="1" step="1" inputmode="decimal" value="${p.serving||100}"></div>
+   <div class="bc-chips">${quick.map(([v,l])=>`<button type="button" class="secondary" data-amt="${v}">${esc(l)}</button>`).join('')}</div>
+   <div id="bcTotals"></div>
+   <div class="editor-actions"><button type="button" id="bcAddDay">✓ Zur Tagesbilanz${who?' von '+esc(who):''}</button><button type="button" class="secondary" id="bcAddMeal">Zur Mahlzeit (4.)</button></div>
+  </div>`;
+  $('bcAmount').oninput=bcCalc;bcCalc();
+  $('barcodeResult').querySelectorAll('[data-amt]').forEach(b=>b.onclick=()=>{$('bcAmount').value=b.dataset.amt;bcCalc()});
+  $('bcAddDay').onclick=()=>{const it=bcItem();if(!it.amount){alert('Bitte Menge eingeben.');return}
+   db.meals.push({id:'m'+Date.now(),personId:selected().id,date:$('nutritionDate').value||today(),name:p.name,items:[it]});renderDaily();renderFamilyCompareResults();saveDb();
+   $('barcodeResult').innerHTML=`<div class="bc-card"><b>✓ Gespeichert:</b> ${esc(p.name)} · ${it.amount} ${u} · ${Math.round(it.kcal*it.amount/100)} kcal · ${(it.protein*it.amount/100).toFixed(1)} g Eiweiß<br><span class="small-note">Siehe Tagesbilanz unten.</span></div>`;$('barcodeInput').value='';};
+  $('bcAddMeal').onclick=()=>{const it=bcItem();if(!it.amount){alert('Bitte Menge eingeben.');return}parts.push(it);renderParts();$('barcodeResult').innerHTML=`<div class="bc-card">✓ ${esc(p.name)} (${it.amount} ${u}) wurde zu „4. Mahlzeit zusammenstellen“ hinzugefügt.</div>`;};
+ }
+ function bcFillManual(r){$('foodName').value=r.name;$('foodKcal').value=r.kcal;$('foodProtein').value=r.protein;$('foodCarbs').value=r.carbs;$('foodFat').value=r.fat;$('foodFiber').value=r.fiber||0}
+ $('lookupBarcode').onclick=async()=>{
+  const code=$('barcodeInput').value.replace(/\D/g,'');if(!/^\d{8,14}$/.test(code)){alert('Bitte eine gültige EAN mit 8 bis 14 Ziffern eingeben.');return}
+  $('barcodeResult').textContent='Suche Produkt '+code+' …';
+  const known=bcRecent().find(x=>x.code===code);
+  try{
+   const p=await bcFetch(code);
+   if(p){bcRemember(p);showBcProduct(p);if(!p.complete)bcFillManual(p);return}
+   if(known){showBcProduct(known);return}
+   $('barcodeResult').innerHTML='Produkt '+esc(code)+' ist nicht in der Datenbank (Open Food Facts). Bitte Nährwerte von der Packung unter „3. Lebensmittel manuell eingeben“ eintragen.';
+  }catch(e){
+   if(known){showBcProduct(known);return}
+   $('barcodeResult').textContent='Fehler: '+e.message+'. Bitte später erneut versuchen.';
+  }
+ };
+ $('barcodeInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('lookupBarcode').click()});
+ (function(){const card=$('barcodeResult');const r=document.createElement('div');r.id='bcRecent';card.after(r);
+  r.onclick=e=>{const b=e.target.closest('[data-bc]');if(!b)return;const p=bcRecent()[+b.dataset.bc];if(p){$('barcodeInput').value=p.code;showBcProduct(p);$('barcodeResult').scrollIntoView({block:'nearest'})}};renderBcRecent()})();
+ /* Kamera-Scanner: BarcodeDetector, sonst ZXing (z. B. iPhone) */
+ let zxReader=null;
+ function bcStopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(zxReader){try{zxReader.reset()}catch(e){}zxReader=null}const v=$('barcodeVideo');v.style.display='none';$('startScanner').textContent='Kamera öffnen'}
+ function bcGot(code){bcStopCam();$('barcodeInput').value=code;if(navigator.vibrate)navigator.vibrate(80);$('lookupBarcode').click()}
+ function loadZx(){return window.ZXing?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/zxing.min.js';s.onload=ok;s.onerror=()=>no(new Error('Scanner-Bibliothek konnte nicht geladen werden'));document.head.appendChild(s)})}
+ $('startScanner').onclick=async()=>{
+  if(stream||zxReader){bcStopCam();return}
+  const v=$('barcodeVideo');$('barcodeResult').textContent='Kamera wird gestartet … Barcode ins Bild halten.';
+  try{
+   if('BarcodeDetector'in window){
+    const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=stream;v.style.display='block';await v.play();$('startScanner').textContent='Kamera schließen';
+    const scan=async()=>{if(!stream)return;try{const codes=await detector.detect(v);if(codes.length)return bcGot(codes[0].rawValue)}catch(e){}requestAnimationFrame(scan)};scan();
+   }else{
+    await loadZx();const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E]);
+    zxReader=new ZXing.BrowserMultiFormatReader(hints);v.style.display='block';$('startScanner').textContent='Kamera schließen';
+    await zxReader.decodeFromConstraints({video:{facingMode:'environment'}},v,(res)=>{if(res&&zxReader)bcGot(res.getText())});
+   }
+  }catch(e){bcStopCam();$('barcodeResult').textContent='Kamera konnte nicht geöffnet werden: '+e.message+'. Bitte Barcode-Nummer eintippen.'}
+ };
  $('analyzePhoto').onclick=async()=>{const f=$('mealPhoto').files[0];if(!f){alert('Bitte zuerst ein Foto auswählen.');return}if(f.size>8*1024*1024){alert('Bitte ein Foto unter 8 MB verwenden.');return} $('photoResult').textContent='Foto wird analysiert …';const reader=new FileReader();reader.onload=()=>{google.script.run.withSuccessHandler(r=>{if(!r||!r.items){$('photoResult').textContent='Keine verwertbare Analyse erhalten.';return}parts=parts.concat(r.items);renderParts();$('photoResult').textContent='Erkannte Zutaten wurden als Schätzung übernommen. Mengen und Nährwerte bitte prüfen.'}).withFailureHandler(e=>$('photoResult').textContent='Fotoanalyse nicht verfügbar: '+(e.message||e)).analyzeMealPhoto(reader.result)};reader.readAsDataURL(f)};
 
  /* ===== Meine Mahlzeiten (aus Samsung Health-Screenshots) ===== */
