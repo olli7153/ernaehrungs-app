@@ -1325,7 +1325,7 @@ body[data-view="einstellungen"] main [data-v]:not([data-v~="einstellungen"]){dis
  window.addEventListener('popstate',fromHash);
  // Einstellungen: Sync-Link zusätzlich im Bereich anbieten
  const extra=document.createElement('div');extra.id='appSettingsExtra';extra.className='card';extra.style.margin='0 0 14px';
- extra.innerHTML='<h3>Synchronisierung</h3><p class="small-note">Web-App-URL und Zugangscode für die gemeinsame Google-Tabelle.</p><div class="editor-actions"><button type="button" id="appSyncSetup">⚙ Sync einrichten</button></div>';
+ extra.innerHTML='<p class="small-note" style="margin:0 0 8px">App-Version 4 (19.12.2026)</p><h3>Synchronisierung</h3><p class="small-note">Web-App-URL und Zugangscode für die gemeinsame Google-Tabelle.</p><div class="editor-actions"><button type="button" id="appSyncSetup">⚙ Sync einrichten</button></div>';
  const pt=$('personalTools');if(pt)pt.parentNode.insertBefore(extra,pt);
  $('appSyncSetup').onclick=()=>window.appBackendSetup&&appBackendSetup();
  // Kacheln/Leiste direkt unter dem Kopfbereich einhängen
